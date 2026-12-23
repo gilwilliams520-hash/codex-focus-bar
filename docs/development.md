@@ -39,13 +39,21 @@ tool="$HOME/Library/Caches/io.github.gilwilliams520-hash.codex-focus-bar/Codex �
 
 ### 可选的额度显示
 
-仅当本机 AI Usage 提供兼容快照时才出现。专注栏可见时约每 10 秒读一次 `com.wojciechmaj.ai-usage` 的 `providerSnapshots` 和 `displayPreferences`。上游刷新频率由 AI Usage 决定。此项目不获取账户凭据，也不主动向模型服务查询余额。
+仅当本机 AI Usage 提供兼容快照时才出现。专注栏可见时约每 10 秒读一次 `com.wojciechmaj.ai-usage` 的 `providerSnapshots` 和 `displayPreferences`。上游刷新频率由 AI Usage 决定。默认路径不读取账户凭据，不额外向模型服务查询余额。
 
 演示中的 Codex 点数百分比按定制版约定，以 62,500 点为参考值。它与周剩余是两个独立指标，不代表所有账户的计划上限。其他基准可调整 Quota.swift 中的 `baseline`。Gemini 对应 antigravity 数据源。缺失、过期、重置后尚未更新的数据用「—」表示。
 
+#### 兼容与可选 Gemini 数据源
+
+- [AI Usage 上游](https://github.com/wojtekmaj/ai-usage) 是独立项目。这里提供读取适配和演示，不复制上游应用。读取端以本地测试过的 0.3.1-gemini.8 定制快照为参考，未验证所有上游发行版。
+- Codex 对应 codexCredits.remainingValue 和 codexWeekly.remainingFraction。点数、周额度可以仅有一项。Gemini 对应 geminiFiveHour 和 geminiWeekly 的 remainingFraction。数据源尚未报告的指标显示为「—」。没有快照的提供方不占底栏空间。
+- 可选的 [GeminiFallback.swift](../Sources/GeminiFallback.swift) 默认关闭。当没有 antigravity 快照且用户未隐藏此来源时，可以在菜单栏中主动开启。它按顺序在 ~/.local/bin、/opt/homebrew/bin 和 /usr/local/bin 中查找 agy，调用 `agy usage --json`。请先确认该命令在自己的终端能正常返回。CLI 使用本机已有登录，可能联网。额度仅在内存中保留，不保存原始响应。
+- 备用查询由面板显示和更新触发，通常至多每分钟一次，约 20 秒后请求终止。若 AI Usage 已提供 Gemini 快照，优先使用该快照，不重复调用。如果上游响应格式改变或未登录，面板会显示缺失值。可在同一菜单关闭备用读取。
+- 本机实测兼容快照的四项指标。演示另用虚拟数据测试 CLI 解析及主数据源优先级，不会执行真实 CLI。排查时可以用上文的 status 查看 usage 有效指标数，无需分享原始偏好或账号文件。
+
 ## 验证修改
 
-1. 运行 `bash demo.sh`，检查队列、提问、标注、待办和额度自检，以及三张图的排版。
+1. 运行 `bash demo.sh`，检查队列、提问、标注、待办和额度自检，以及四张图的排版。
 2. 正常启动后，选择两条测试会话，验证点击跳转、返回、切出隐藏与切回恢复。
 3. 写一条笔记和两项待办，勾完一项，退出后重开，确认角标为 1。
 4. 若变更演示，请只用虚拟数据，检查 `build/demo/` 输出后再更新 docs 中的文件。勿提交偏好文件、日志、数据库、签名应用或真实截图。

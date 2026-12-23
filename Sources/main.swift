@@ -121,6 +121,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     add("选择会话…", #selector(showPicker))
     add("移回屏幕左侧", #selector(resetFrame))
     menu.addItem(.separator())
+    add("AI Usage 缺少 Gemini 时调用 agy", #selector(toggleGemini(_:)))
+    menu.items.last?.state = m.preferences.bool(forKey: GeminiFallback.key) ? .on : .off
+    menu.addItem(.separator())
     add("退出专注栏", #selector(quit))
     item.menu = menu
     let mainMenu = NSMenu()
@@ -330,6 +333,14 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     a.messageText = "无法打开会话"
     a.informativeText = message
     a.runModal()
+  }
+  @objc func toggleGemini(_ sender: NSMenuItem) {
+    let enabled = sender.state != .on
+    sender.state = enabled ? .on : .off
+    m.preferences.set(enabled, forKey: GeminiFallback.key)
+    m.geminiCache = nil
+    m.nextGemini = .distantPast
+    m.updateQuota()
   }
   @objc func quit() { NSApp.terminate(nil) }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

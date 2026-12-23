@@ -102,24 +102,39 @@ func check(_ dir: String) throws {
   print("OK checklist, persistence, blank filtering, badges, completion, deletion, note isolation")
   m.lists[keys[2]] = nil
   checkQuota(m.quota)
+  let output = try JSONSerialization.data(withJSONObject: [
+    "response":
+      "Gemini Models\tWeekly Limit Remaining\t93%\nGemini Models\tFive Hour Limit Remaining\t64%\nGemini Models\tFive Hour Limit Remaining\t200%"
+  ])
+  let parsed = GeminiFallback.parse(output, now: now)!
+  precondition(parsed.metrics.count == 2 && parsed.metrics.first?.remainingFraction == 0.93)
+  precondition(GeminiFallback.parse(Data(), now: now) == nil)
+  var original = m.quota
+  m.preferences.set(true, forKey: GeminiFallback.key)
+  m.includeGemini(&original)
+  precondition(original == m.quota && !m.fetchingGemini)
+  print("OK virtual Gemini parser and AI Usage priority")
   render(Comparison(m: m), NSSize(width: 1086, height: 628), dir + "/before-after.png")
   render(Showcase(m: m), NSSize(width: 900, height: 536), dir + "/overview.png")
   render(
     NotesShowcase(title: a[0].title, text: sample, items: tasks), NSSize(width: 900, height: 500),
     dir + "/notes.png")
+  m.quotaOpen = true
+  render(UsageShowcase(m: m), NSSize(width: 900, height: 590), dir + "/ai-usage.png")
   var page = CGRect(x: 0, y: 0, width: 900, height: 536)
   guard
     let pdf = CGContext(
       URL(fileURLWithPath: dir + "/Codex-Focus-Bar.pdf") as CFURL, mediaBox: &page, nil)
   else { throw LocalError("无法创建 PDF") }
-  for name in ["before-after", "overview", "notes"] {
+  for name in ["before-after", "overview", "notes", "ai-usage"] {
     let url = URL(fileURLWithPath: dir + "/" + name + ".png")
     guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
       let image = CGImageSourceCreateImageAtIndex(src, 0, nil)
     else { throw LocalError("演示图读取失败") }
     page.size = CGSize(
       width: name == "before-after" ? 1086 : 900,
-      height: name == "before-after" ? 628 : (name == "overview" ? 536 : 500))
+      height: name == "before-after"
+        ? 628 : (name == "overview" ? 536 : (name == "ai-usage" ? 590 : 500)))
     pdf.beginPage(mediaBox: &page)
     pdf.draw(image, in: page)
     pdf.endPage()
@@ -322,6 +337,33 @@ private struct Comparison: View {
           Text("场景示意  ·  全部为虚拟数据").font(.system(size: 12))
         }.foregroundStyle(.white.opacity(0.67)).padding(.top, 17)
       }.frame(width: 1008).foregroundStyle(.white)
+    }.environment(\.colorScheme, .dark)
+  }
+}
+
+private struct UsageShowcase: View {
+  @ObservedObject var m: Model
+  var body: some View {
+    ZStack {
+      CanvasBackground()
+      HStack {
+        VStack(alignment: .leading, spacing: 20) {
+          Label("AI USAGE", systemImage: "gauge.with.dots.needle.67percent").tracking(2)
+            .foregroundStyle(.cyan)
+          Text("还有多少额度？").font(.system(size: 42, weight: .bold))
+          Text("点开底栏，看余额和重置倒计时。").font(.system(size: 19))
+          Divider().padding(.vertical, 8)
+          Text("Codex").font(.title2.bold())
+          Text("点数还剩 45,000，按示例基准折算为 72%。\n本周还剩 81%，两项分开显示。")
+          Text("Gemini").font(.title2.bold())
+          Text("5 小时额度还剩 64%，本周还剩 93%。\n展开后可分别查看下次重置时间。")
+          Text("可选接入   /   虚拟额度与时间").font(.caption).foregroundStyle(.white.opacity(0.7)).padding(
+            .top, 14)
+        }.font(.system(size: 16)).lineSpacing(5).frame(width: 405, alignment: .leading)
+        Spacer()
+        BarView(m: m).frame(width: 285, height: 347 + m.quotaHeight)
+          .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 24))
+      }.padding(.horizontal, 70).foregroundStyle(.white)
     }.environment(\.colorScheme, .dark)
   }
 }

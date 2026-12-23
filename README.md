@@ -4,7 +4,7 @@
 
 ![前后对比。左边是 12 个项目的原侧栏，右边只保留今天选定的 5 条会话。](docs/before-after.png)
 
-[查看三页图解 PDF](docs/Codex-Focus-Bar.pdf) · [从源码运行](#从源码运行) · [开发说明](docs/development.md)
+[查看四页图解 PDF](docs/Codex-Focus-Bar.pdf) · [从源码运行](#从源码运行) · [开发说明](docs/development.md)
 
 > 这是独立开发的 macOS 菜单栏工具，与 OpenAI 官方无隶属关系。图中的项目、会话、待办和额度均为虚拟数据。左侧项目树和聊天窗口是场景示意，专注栏与标注框由应用本身的 SwiftUI 视图渲染。
 
@@ -34,6 +34,17 @@
 
 ![左侧是鼠标悬停时的预览，右侧是笔记和待办编辑框。](docs/notes.png)
 
+## AI Usage · 剩余额度和重置时间
+
+同一个问题，开工前和收工前都想知道。今天还能跑多少任务？点专注栏底部的两行数字，就能看点数余额、两个时间窗口的剩余比例和下次重置时间。
+
+![AI Usage 展开状态，虚拟点数、周额度、Gemini 5 小时额度和倒计时。](docs/ai-usage.png)
+
+1. 在 Mac 上安装并打开 [AI Usage](https://github.com/wojtekmaj/ai-usage/releases)，用自己的账号完成配置。先确认 AI Usage 已能显示额度。
+2. 切回 Codex。专注栏自动读取兼容的本机快照，不用重复登录。未安装 AI Usage 也能使用会话、标注和清单。
+3. 如果 AI Usage 版本缺少 Gemini 数据，可在装好并登录 Antigravity CLI 后，从专注栏菜单里勾选「AI Usage 缺少 Gemini 时调用 agy」。默认关闭，启用后 CLI 可能联网查询。已有 Gemini 快照时直接使用快照。
+4. 图里的 72% 是虚拟点数余额 45,000 除以示例基准 62,500。周剩余 81% 单独计算。不同版本和账户提供的字段可能不同，[接入和排查](docs/development.md#可选的额度显示)里列出了数据来源。
+
 ## 从源码运行
 
 需要 **Apple Silicon Mac、macOS 26 或更高版本**，以及带 macOS 26 或更新 SDK 的 Xcode。正常使用还需要本机 Codex 桌面应用和兼容的本地会话库。无需额外 API 密钥。
@@ -51,7 +62,7 @@ open "$HOME/Library/Caches/io.github.gilwilliams520-hash.codex-focus-bar/Codex �
 
 ### 只看演示
 
-在仓库目录运行 `bash demo.sh`。脚本会编译、运行自检并在 `build/demo/` 生成三张 PNG 和一份 PDF。演示使用独立的临时偏好设置，无需登录 Codex 或 AI Usage，也不会读取你的真实会话和额度。
+在仓库目录运行 `bash demo.sh`。脚本会编译、运行自检并在 `build/demo/` 生成四张 PNG 和一份 PDF。演示使用独立的临时偏好设置，无需登录 Codex 或 AI Usage，也不会读取你的真实会话和额度。
 
 ## 数据与限制
 

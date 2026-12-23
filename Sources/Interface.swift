@@ -15,8 +15,12 @@ final class Model: ObservableObject {
   var quotaHeight: CGFloat {
     quota.hosts.isEmpty ? 0 : 15 + CGFloat(quota.hosts.count) * (quotaOpen ? 75 : 21)
   }
+  var fetchingGemini = false
+  var nextGemini = Date.distantPast
+  var geminiCache: Quota.Snapshot?
   func updateQuota() {
-    let latest = Quota.load()
+    var latest = Quota.load()
+    includeGemini(&latest)
     if latest != quota {
       let changed = quota.hosts != latest.hosts
       quota = latest

@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-// Read only the two published defaults values. AI Usage owns all provider requests.
+// Read only the two published defaults values. The optional CLI fallback is separate.
 struct Quota: Equatable {
   struct Metric: Decodable, Equatable {
     let kind: String
@@ -23,6 +23,7 @@ struct Quota: Equatable {
   static let baseline = 62_500.0
   static let domain = "com.wojciechmaj.ai-usage"
   var snapshots: [Snapshot] = []
+  var viaCLI = false
   var hidden = Set<String>()
   var lifetime: TimeInterval = 180
   static func load() -> Self {
@@ -129,7 +130,7 @@ struct QuotaFooter: View {
       line("5 小时重置", q.reset(.short, now))
       line("周重置", q.reset(.long, now))
     }
-    line("AI Usage", q.updated(host, now))
+    line(host == "antigravity" && q.viaCLI ? "agy CLI" : "AI Usage", q.updated(host, now))
   }
   var body: some View {
     TimelineView(.periodic(from: .now, by: 10)) { tick in
