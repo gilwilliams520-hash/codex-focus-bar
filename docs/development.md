@@ -15,6 +15,7 @@
 | --- | --- |
 | [main.swift](../Sources/main.swift) | 创建窗口和菜单栏入口，监听前台应用变化，处理深链和本地命令。 |
 | [Interface.swift](../Sources/Interface.swift) | 会话选择、固定顺序、状态合并、Clear 玻璃界面。 |
+| [ManualLayout.swift](../Sources/ManualLayout.swift) | 图钉、手动宽度、窄栏视图和锁定状态恢复。 |
 | [Store.swift](../Sources/Store.swift) | 只读查询会话，按文件偏移增量读取生命周期事件。 |
 | [Focus.swift](../Sources/Focus.swift)、[Questions.swift](../Sources/Questions.swift) | 续看书签、两条会话间往返、待看队列、结构化问题和回复匹配。 |
 | [Notes.swift](../Sources/Notes.swift)、[Checklist.swift](../Sources/Checklist.swift) | 按会话 ID 保存笔记与清单，显示悬停预览和未完成数。 |
@@ -26,6 +27,10 @@
 应用默认识别的前台标识为 `com.openai.codex`，跳转使用 `codex://threads/<会话 ID>`。支持本机默认的 `~/.codex` 目录。会话列表依赖 `state_5.sqlite` 中的 threads 和 projects 表。遇到缺少列或表的提示，请先核对本机版本和 Store.swift 中的只读查询，避免修改原库。
 
 后台约每 2 秒检查所选会话的日志，初次读取每条最多 4 MiB。时间较早的提问可能不在读取范围内。可选的 `.codex-global-state.sqlite` 只用于辅助判断未读。普通会话运行中不会进入完成队列。系统接受深链也不保证目标已加载。
+
+### 手动锁定
+
+图钉保存当前样式。左右箭头在完整栏和上一次使用的窄栏之间切换，上下箭头控制会话列表。锁定状态和最近窄栏宽度写入本应用的本机偏好。解锁清除固定样式，保留窄栏选择。没有选中会话时显示完整栏，方便添加会话。宽度只由用户操作决定，不探测 Codex 窗口或右栏位置。
 
 ### 可选的按键联动
 
@@ -62,7 +67,7 @@ tool="$HOME/Applications/Codex 专注栏.app/Contents/MacOS/focusbar"
 
 ## 验证修改
 
-1. 运行 `bash demo.sh`，检查队列、提问、标注、待办和额度自检，以及三张图的排版。
+1. 运行 `bash demo.sh`，检查队列、提问、标注、待办和额度自检，以及锁定、手动切换、重启恢复和五张图的排版。
 2. 正常启动后，选择两条测试会话，验证点击跳转、返回、切出隐藏与切回恢复。
 3. 写一条笔记和两项待办，勾完一项，退出后重开，确认角标为 1。
 4. 若变更演示，请只用虚拟数据，检查 `build/demo/` 输出后再更新 docs 中的文件。勿提交偏好文件、日志、数据库、签名应用或真实截图。

@@ -131,6 +131,39 @@ func check(_ dir: String) throws {
   m.chats.sort { $0.updated > $1.updated }
   precondition(m.draft == m.pinned && m.pinned.count == 5 && m.chats.count == 14)
   precondition(m.chats.filter { m.pinned.contains($0.id) }.map(\.id) == m.draft)
+  m.restoreLayout()
+  precondition(!m.locked && m.layout == .full)
+  m.toggleLock()
+  m.toggleWidth()
+  precondition(m.locked && m.layout == .mini && m.barHeight == 273)
+  for style in [RailLayout.compact, .mini] {
+    m.setLayout(style)
+    m.toggleWidth()
+    precondition(m.locked && m.layout == .full)
+    reread.pinned = keys
+    reread.restoreLayout()
+    precondition(reread.locked && reread.layout == .full)
+    reread.toggleWidth()
+    precondition(reread.locked && reread.layout == style)
+    m.restoreLayout()
+    precondition(m.layout == style && m.locked)
+    render(
+      BarView(m: m).background(
+        Color(red: 0.09, green: 0.14, blue: 0.21), in: RoundedRectangle(cornerRadius: 22)),
+      NSSize(width: style.width, height: m.barHeight),
+      dir + "/" + style.rawValue + ".png")
+  }
+  m.toggleWidth()
+  m.fold()
+  reread.restoreLayout()
+  precondition(reread.locked && reread.collapsed && reread.barHeight == 46)
+  m.fold()
+  precondition(m.locked && !m.collapsed)
+  m.toggleLock()
+  reread.restoreLayout()
+  precondition(!reread.locked && reread.layout == .full && !reread.collapsed)
+  m.toggleLock()
+  print("OK manual widths, lock, fold, restart and unlock")
   render(Comparison(m: m), NSSize(width: 1180, height: 1540), dir + "/before-after.png")
   render(Showcase(m: m), NSSize(width: 1180, height: 800), dir + "/overview.png")
   render(

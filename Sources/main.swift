@@ -124,6 +124,15 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     add("隐藏专注栏", #selector(toggleBar))
     add("选择会话…", #selector(showPicker))
     add("移回屏幕左侧", #selector(resetFrame))
+    let widths = NSMenu()
+    for width in RailLayout.allCases {
+      let option = widths.addItem(
+        withTitle: width.name, action: #selector(selectWidth(_:)), keyEquivalent: "")
+      option.target = self
+      option.representedObject = width.rawValue
+    }
+    menu.addItem(withTitle: "锁定专注栏宽度", action: nil, keyEquivalent: "").submenu = widths
+    widthMenu = widths
     menu.addItem(.separator())
     add("AI Usage 缺少 Gemini 时调用 agy", #selector(toggleGemini(_:)))
     menu.items.last?.state = m.preferences.bool(forKey: GeminiFallback.key) ? .on : .off
@@ -209,19 +218,24 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSStringFromPoint(NSPoint(x: bar.frame.minX, y: bar.frame.maxY)), forKey: "topLeft")
     }
   }
+  weak var widthMenu: NSMenu?
+  @objc func selectWidth(_ sender: NSMenuItem) {
+    guard let key = sender.representedObject as? String, let width = RailLayout(rawValue: key)
+    else { return }
+    m.setLayout(width)
+  }
   func resize() {
     let f = bar.frame
     let visible = (NSScreen.screens.first { $0.visibleFrame.intersects(f) } ?? NSScreen.main)!
       .visibleFrame
-    let h: CGFloat =
-      m.collapsed
-      ? 46
-      : min(
-        visible.height - 24,
-        57 + m.quotaHeight + CGFloat(m.pinned.isEmpty ? 100 : min(m.pinned.count, 8) * 58))
-    let x = max(visible.minX, min(f.minX, visible.maxX - 285))
+    for option in widthMenu?.items ?? [] {
+      option.state = (option.representedObject as? String) == m.lockedLayout?.rawValue ? .on : .off
+    }
+    let width = m.layout.width
+    let h = min(visible.height - 24, m.barHeight)
+    let x = max(visible.minX, min(f.minX, visible.maxX - width))
     let y = max(visible.minY, min(f.maxY - h, visible.maxY - h))
-    bar.setFrame(NSRect(x: x, y: y, width: 285, height: h), display: true)
+    bar.setFrame(NSRect(x: x, y: y, width: width, height: h), display: true)
     bar.invalidateShadow()
   }
   @objc func resetFrame() {

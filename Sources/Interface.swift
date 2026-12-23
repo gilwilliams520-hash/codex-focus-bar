@@ -9,6 +9,7 @@ final class Model: ObservableObject {
   @Published var chats: [Chat] = []
   @Published var pinned: [String] = []
   @Published var states: [String: Activity] = [:]
+  @Published var lockedLayout: RailLayout?
   @Published var collapsed = false
   @Published var quota = Quota()
   @Published var quotaOpen = false
@@ -60,6 +61,7 @@ final class Model: ObservableObject {
   var counter = 0
   var pending = false
   func start() {
+    restoreLayout()
     readNotes()
     pinned = (preferences.stringArray(forKey: "threads") ?? []).filter {
       UUID(uuidString: $0) != nil
@@ -151,7 +153,7 @@ final class Model: ObservableObject {
     focus.trim(ids)
     pinned = ids
     preferences.set(ids, forKey: "threads")
-    collapsed = false
+    if !locked { collapsed = false }
     onSize()
     refresh()
   }
@@ -170,6 +172,7 @@ final class Model: ObservableObject {
   }
   func fold() {
     collapsed.toggle()
+    if locked { preferences.set(collapsed, forKey: "lockedFolded") }
     onSize()
   }
 }
@@ -347,10 +350,18 @@ struct ChatRow: View {
 struct BarView: View {
   @ObservedObject var m: Model
   var body: some View {
+    if m.layout == .full { FullBar(m: m) } else { SlimBar(m: m) }
+  }
+}
+struct FullBar: View {
+  @ObservedObject var m: Model
+  var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: 3) {
+        let canShrink = m.locked && !m.pinned.isEmpty && !m.collapsed
+        if canShrink { WidthToggle(m: m) }
         HStack(spacing: 6) {
-          Image(systemName: "rectangle.leftthird.inset.filled")
+          if !canShrink { Image(systemName: "rectangle.leftthird.inset.filled") }
           Text("专注").font(.system(size: 14, weight: .semibold))
         }.fixedSize(horizontal: true, vertical: false).frame(maxHeight: .infinity).overlay(
           DragArea()
@@ -369,6 +380,7 @@ struct BarView: View {
           action: m.goBack
         ).disabled(m.previousChat == nil)
         SmallButton(icon: "plus", tip: "选择会话", action: m.choose)
+        RailPin(m: m)
         SmallButton(icon: m.collapsed ? "chevron.down" : "chevron.up", tip: "展开或收起", action: m.fold)
         SmallButton(icon: "xmark", tip: "隐藏，点菜单栏图标可以找回", action: m.hide)
       }.padding(.leading, 13).padding(.trailing, 8).frame(height: 46)
