@@ -67,6 +67,7 @@ func check(_ dir: String) throws {
   m.focus.visit(keys[1])
   m.focus.visit(keys[0])
   m.focus.remind(keys[3])
+  m.focus.mark(keys[4])
   m.asking = [keys[2]]
   precondition(m.nextChat?.id == keys[2])
   m.focus.visit(keys[2])

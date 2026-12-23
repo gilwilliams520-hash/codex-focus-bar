@@ -52,7 +52,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   func request(_ action: String) -> String {
     if action == "status" {
       return
-        "ready front=\(inCodex) visible=\(bar.isVisible) pinned=\(m.pinned.count) pending=\(m.count) questions=\(m.unanswered.count) back=\(m.previousChat != nil) next=\(m.nextChat != nil) usage=\(Quota.Kind.allCases.filter{m.quota.valid($0,Date())}.count)"
+        "ready front=\(inCodex) visible=\(bar.isVisible) pinned=\(m.pinned.count) pending=\(m.count) questions=\(m.unanswered.count) back=\(m.previousChat != nil) next=\(m.nextChat != nil) usage=\(Quota.Kind.allCases.filter{m.quota.valid($0,Date())}.count) resume=\(m.focus.resume != nil)"
     }
     guard inCodex, !m.picker, editor == nil else { return "inactive" }
     guard !opening, ProcessInfo.processInfo.systemUptime - lastPress > 0.22 else { return "busy" }
@@ -64,7 +64,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     guard let target else { return "empty" }
     lastPress = ProcessInfo.processInfo.systemUptime
-    open(target)
+    open(target, returning: action == "toggle-previous")
     return "opening"
   }
   func listen() {
@@ -107,6 +107,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     m.choose = { [weak self] in self?.showPicker() }
     m.closePicker = { [weak self] in self?.closePicker() }
     m.hide = { [weak self] in self?.toggleBar() }
+    m.goBack = { [weak self] in
+      guard let self, let target = self.m.previousChat else { return }
+      self.open(target, returning: true)
+    }
     m.jump = { [weak self] chat in self?.open(chat) }
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     item.button?.image = NSImage(
@@ -271,7 +275,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       previous?.activate(options: [])
     }
   }
-  func open(_ chat: Chat) {
+  func open(_ chat: Chat, returning: Bool = false) {
     if let editor {
       editor.makeKeyAndOrderFront(nil)
       return
@@ -292,6 +296,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     running?.unhide()
     let config = NSWorkspace.OpenConfiguration()
     config.activates = true
+    let interrupted =
+      !returning && (m.unanswered.contains(chat.id) || m.focus.ids.contains(chat.id))
     opening = true
     let stamp = m.focus.stamps[chat.id]
     workspace.open([url], withApplicationAt: app, configuration: config) { [weak self] _, err in
@@ -308,7 +314,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         {
           self.m.focus.seen(old)
         }
-        self.m.focus.visit(chat.id)
+        self.m.focus.arrive(chat.id, interrupting: interrupted)
         self.viewing = chat.id
         self.settle(stamp)
       }

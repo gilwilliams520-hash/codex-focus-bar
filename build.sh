@@ -11,8 +11,8 @@ cat > "$dest/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>CodexFocus</string>
 <key>CFBundleName</key><string>Codex 专注栏</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.3.2</string>
-<key>CFBundleVersion</key><string>9</string>
+<key>CFBundleShortVersionString</key><string>0.4.0</string>
+<key>CFBundleVersion</key><string>10</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>

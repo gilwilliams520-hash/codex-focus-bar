@@ -9,7 +9,7 @@
 | [main.swift](../Sources/main.swift) | 创建窗口和菜单栏入口，监听前台应用变化，处理深链和本地命令。 |
 | [Interface.swift](../Sources/Interface.swift) | 会话选择、固定顺序、状态合并、Clear 玻璃界面。 |
 | [Store.swift](../Sources/Store.swift) | 只读查询会话，按文件偏移增量读取生命周期事件。 |
-| [Focus.swift](../Sources/Focus.swift)、[Questions.swift](../Sources/Questions.swift) | 两条会话间往返、待看队列、结构化问题和回复匹配。 |
+| [Focus.swift](../Sources/Focus.swift)、[Questions.swift](../Sources/Questions.swift) | 续看书签、两条会话间往返、待看队列、结构化问题和回复匹配。 |
 | [Notes.swift](../Sources/Notes.swift)、[Checklist.swift](../Sources/Checklist.swift) | 按会话 ID 保存笔记与清单，显示悬停预览和未完成数。 |
 | [Quota.swift](../Sources/Quota.swift) | 读取可选的本机 AI Usage 快照，判断过期、重置和缺失。 |
 | [Demo.swift](../Sources/Demo.swift) | 生成虚拟场景，复用真实视图，输出图解与 PDF。 |
@@ -31,9 +31,11 @@ tool="$HOME/Library/Caches/io.github.gilwilliams520-hash.codex-focus-bar/Codex �
 "$tool" next-completed
 ```
 
-- `status` 检查进程、可见性和数量，不输出会话内容。
-- `toggle-previous` 适合左键。先通过专注栏打开两条不同的会话，再来回切换。
+- `status` 检查进程、可见性和数量，`resume=true` 表示有自动续看目标，不输出会话内容。
+- `toggle-previous` 适合左键。优先回到被打断的会话，返回后恢复最近两条会话间的往返。手动书签不改变左键目标。
 - `next-completed` 适合右键。在已勾选会话中先找待答问题，再找待看回复。跳过当前项，空队列留在原处。
+
+通过专注栏或按键打开待答问题或待看回复时，专注栏会记住离开的第一条会话。连续查看其他回复不会覆盖它。例如从 A 连按右键打开 B、C、D，第一次按左键回到 A，再按一次回到 D。直接在 Codex 原生侧栏里切换不会更新这条路径。续看只记录会话，不保存滚动位置。
 
 辅助程序经 CFMessagePort 与本机专注栏通信。专注栏须已运行，选择会话或编辑标注时不接受跳转。
 

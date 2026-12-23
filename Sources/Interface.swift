@@ -37,7 +37,8 @@ final class Model: ObservableObject {
       if oldValue != focus { preferences.set(try? JSONEncoder().encode(focus), forKey: "focusV2") }
     }
   }
-  var previousChat: Chat? { focus.back.flatMap(chat) }
+  var previousChat: Chat? { focus.previous.flatMap(chat) }
+  var goBack: () -> Void = {}
   @Published var asking: [String] = []
   var unanswered: [String] { asking.filter { pinned.contains($0) } }
   var nextID: String? {
@@ -232,11 +233,11 @@ struct ConversationMark: View {
       } else if m.focus.ids.contains(id) {
         Circle().fill(Color.blue.opacity(m.nextID == id ? 1 : 0.41)).frame(
           width: 10, height: 10)
+      } else if state != .finished {
+        Image(systemName: state == .stopped ? "stop.circle" : "minus")
+          .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
       } else {
-        Image(
-          systemName: state == .finished
-            ? "checkmark" : state == .stopped ? "stop.circle" : "minus"
-        ).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+        Color.clear
       }
     }.frame(width: 18, height: 18)
   }
@@ -281,6 +282,13 @@ struct ChatRow: View {
           }.font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
         }
         Spacer(minLength: 2)
+        if m.focus.marked(id) {
+          HStack(spacing: 3) {
+            Image(systemName: "bookmark.fill")
+            if !m.asking.contains(id) && m.nextID != id { Text("续看") }
+          }.font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(nsColor: .systemBlue))
+            .fixedSize()
+        }
         if m.asking.contains(id) {
           Text("等你回答").font(.system(size: 11, weight: .semibold)).foregroundStyle(
             Color(nsColor: .systemBlue)
@@ -314,6 +322,11 @@ struct ChatRow: View {
       .help(rowHelp)
       .accessibilityHint(m.notes[id] ?? "右键可添加标注、排序或移出")
       .contextMenu {
+        if m.focus.marked(id) {
+          Button("取消续看") { m.focus.unmark(id) }
+        } else {
+          Button("保留为续看") { m.focus.mark(id) }
+        }
         Button(m.hasNote(id) ? "编辑标注与待办…" : "添加标注与待办…") { m.annotate(id) }
         Divider()
         if m.focus.ids.contains(id) {
@@ -345,14 +358,16 @@ struct BarView: View {
         Button {
           if let c = m.nextChat { m.jump(c) }
         } label: {
-          Text(m.count == 0 ? "已看完" : "待看 " + String(m.count))
+          Text(m.count == 0 ? "无待看" : "待看 " + String(m.count))
             .font(.system(size: 12, weight: .medium)).padding(.vertical, 4).padding(.horizontal, 7)
             .background(.primary.opacity(0.09), in: Capsule())
         }.buttonStyle(.plain).disabled(m.nextChat == nil).help("优先打开等你回答的会话 · 遥控器右键")
         DragArea().frame(minWidth: 0, maxWidth: .infinity).layoutPriority(-1)
-        SmallButton(icon: "arrow.uturn.backward", tip: "与刚才的会话往返 · 遥控器左键") {
-          if let c = m.previousChat { m.jump(c) }
-        }.disabled(m.previousChat == nil)
+        SmallButton(
+          icon: m.focus.resume == nil ? "arrow.uturn.backward" : "bookmark.fill",
+          tip: m.focus.resume == nil ? "与刚才的会话往返 · 遥控器左键" : "续看 · " + (m.previousChat?.title ?? ""),
+          action: m.goBack
+        ).disabled(m.previousChat == nil)
         SmallButton(icon: "plus", tip: "选择会话", action: m.choose)
         SmallButton(icon: m.collapsed ? "chevron.down" : "chevron.up", tip: "展开或收起", action: m.fold)
         SmallButton(icon: "xmark", tip: "隐藏，点菜单栏图标可以找回", action: m.hide)
