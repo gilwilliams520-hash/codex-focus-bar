@@ -114,27 +114,37 @@ func check(_ dir: String) throws {
   m.includeGemini(&original)
   precondition(original == m.quota && !m.fetchingGemini)
   print("OK virtual Gemini parser and AI Usage priority")
-  render(Comparison(m: m), NSSize(width: 1086, height: 628), dir + "/before-after.png")
+  let extra = [
+    ("离线地图切片", "北岸地图", 90), ("日程提醒适配", "风铃日历", 285), ("批量生成缩略图", "山雀相册", 1220),
+    ("整理订阅列表", "雨声电台", 1400), ("订单列表分页", "拾光小店", 1520),
+  ]
+  for (title, project, seconds) in extra {
+    let chat = Chat(
+      id: UUID().uuidString, title: title, project: project,
+      updated: now.addingTimeInterval(-Double(seconds)), path: "")
+    m.chats.append(chat)
+    m.states[chat.id] = .working
+  }
+  m.chats.sort { $0.updated > $1.updated }
+  precondition(m.draft == m.pinned && m.pinned.count == 5 && m.chats.count == 10)
+  precondition(m.chats.filter { m.pinned.contains($0.id) }.map(\.id) == m.draft)
+  render(Comparison(m: m), NSSize(width: 1086, height: 760), dir + "/before-after.png")
+  render(SelectionShowcase(m: m), NSSize(width: 1000, height: 660), dir + "/selection.png")
   render(Showcase(m: m), NSSize(width: 900, height: 536), dir + "/overview.png")
   render(
     NotesShowcase(title: a[0].title, text: sample, items: tasks), NSSize(width: 900, height: 500),
     dir + "/notes.png")
-  m.quotaOpen = true
-  render(UsageShowcase(m: m), NSSize(width: 900, height: 590), dir + "/ai-usage.png")
   var page = CGRect(x: 0, y: 0, width: 900, height: 536)
   guard
     let pdf = CGContext(
       URL(fileURLWithPath: dir + "/Codex-Focus-Bar.pdf") as CFURL, mediaBox: &page, nil)
   else { throw LocalError("无法创建 PDF") }
-  for name in ["before-after", "overview", "notes", "ai-usage"] {
+  for name in ["before-after", "selection", "overview", "notes"] {
     let url = URL(fileURLWithPath: dir + "/" + name + ".png")
     guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
       let image = CGImageSourceCreateImageAtIndex(src, 0, nil)
     else { throw LocalError("演示图读取失败") }
-    page.size = CGSize(
-      width: name == "before-after" ? 1086 : 900,
-      height: name == "before-after"
-        ? 628 : (name == "overview" ? 536 : (name == "ai-usage" ? 590 : 500)))
+    page.size = NSSize(width: CGFloat(image.width) / 2, height: CGFloat(image.height) / 2)
     pdf.beginPage(mediaBox: &page)
     pdf.draw(image, in: page)
     pdf.endPage()
@@ -237,9 +247,11 @@ private struct Comparison: View {
           Text(project).fontWeight(.medium)
         }.frame(height: 19)
         ForEach(m.chats.filter { $0.project == project }) { item in
-          Text(item.title).padding(.leading, 20).frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 19)
-            .foregroundStyle(.white.opacity(0.66))
+          HStack(spacing: 6) {
+            ConversationMark(m: m, id: item.id, state: m.states[item.id] ?? .idle).scaleEffect(0.89)
+            Text(item.title).foregroundStyle(.white.opacity(0.80))
+            Spacer()
+          }.padding(.leading, 15).frame(height: 20)
             .background(
               .white.opacity(item.id == m.focus.current ? 0.1 : 0),
               in: RoundedRectangle(cornerRadius: 5))
@@ -247,7 +259,7 @@ private struct Comparison: View {
       }
       Spacer(minLength: 0)
     }.font(.system(size: 12)).foregroundStyle(.white.opacity(0.86)).padding(.horizontal, 12)
-      .frame(width: 264, height: 400).background(Color(white: 0.135))
+      .frame(width: 264, height: 504).background(Color(white: 0.135))
   }
   var work: some View {
     VStack(alignment: .leading, spacing: 15) {
@@ -271,7 +283,7 @@ private struct Comparison: View {
         Image(systemName: "arrow.up.circle.fill")
       }.foregroundStyle(.white.opacity(0.52)).padding(12).background(
         .white.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
-    }.padding(14).frame(width: 225, height: 400).foregroundStyle(.white.opacity(0.68))
+    }.padding(14).frame(width: 225, height: 504).foregroundStyle(.white.opacity(0.68))
   }
   func scene(_ after: Bool) -> some View {
     VStack(spacing: 0) {
@@ -288,7 +300,7 @@ private struct Comparison: View {
       HStack(spacing: 0) {
         if !after { tree } else { Spacer() }
         work
-      }.frame(width: 489, height: 400)
+      }.frame(width: 489, height: 504)
     }.frame(width: 489).background(Color(white: 0.095)).clipShape(
       RoundedRectangle(cornerRadius: 15)
     )
@@ -302,7 +314,7 @@ private struct Comparison: View {
           )
           .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.18)))
           .shadow(color: .black.opacity(0.4), radius: 15, y: 8).scaleEffect(0.89, anchor: .leading)
-          .padding(.leading, 10).offset(y: 16)
+          .padding(.leading, 10).offset(y: -45)
       }
     }
   }
@@ -312,7 +324,7 @@ private struct Comparison: View {
         Text(after ? "AFTER" : "BEFORE").font(.system(size: 12, weight: .bold, design: .rounded))
           .tracking(1.3)
           .foregroundStyle(after ? Color.cyan : Color.white.opacity(0.66))
-        Text(after ? "只看今天选的 5 条会话" : "在 12 个项目里来回找").font(.system(size: 18, weight: .semibold))
+        Text(after ? "只看今天要推进的 5 条对话" : "工作区里，太多项目同时在跑").font(.system(size: 18, weight: .semibold))
       }
       scene(after)
     }
@@ -322,17 +334,20 @@ private struct Comparison: View {
       CanvasBackground()
       VStack(spacing: 0) {
         HStack {
-          Text("项目都留着，眼前只放手头的事。").font(.system(size: 32, weight: .bold))
+          Text("Attention Is All You Need").font(.system(size: 38, weight: .bold))
           Spacer()
           Label("Codex 专注栏", systemImage: "rectangle.leftthird.inset.filled").foregroundStyle(.cyan)
             .font(.headline)
-        }.padding(.bottom, 23)
+        }
+        Text("你的注意力也需要集中，才能办大事。").font(.system(size: 19, weight: .medium)).foregroundStyle(
+          .white.opacity(0.82)
+        ).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 3).padding(.bottom, 22)
         HStack(spacing: 30) {
           side(false)
           side(true)
         }
         HStack {
-          Text("收起原侧栏，不移动、不归档任何会话。").font(.system(size: 14))
+          Text("其他项目继续运行。哪些对话留在眼前，由你自己选。").font(.system(size: 14))
           Spacer()
           Text("场景示意  ·  全部为虚拟数据").font(.system(size: 12))
         }.foregroundStyle(.white.opacity(0.67)).padding(.top, 17)
@@ -341,29 +356,39 @@ private struct Comparison: View {
   }
 }
 
-private struct UsageShowcase: View {
+private struct SelectionShowcase: View {
   @ObservedObject var m: Model
+  func step(_ number: String, _ title: String, _ caption: String) -> some View {
+    HStack(alignment: .top, spacing: 15) {
+      Text(number).font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(
+        .cyan
+      ).padding(.top, 3)
+      VStack(alignment: .leading, spacing: 7) {
+        Text(title).font(.system(size: 18, weight: .semibold))
+        Text(caption).font(.system(size: 15)).lineSpacing(4).foregroundStyle(.white.opacity(0.72))
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
   var body: some View {
     ZStack {
       CanvasBackground()
-      HStack {
-        VStack(alignment: .leading, spacing: 20) {
-          Label("AI USAGE", systemImage: "gauge.with.dots.needle.67percent").tracking(2)
-            .foregroundStyle(.cyan)
-          Text("还有多少额度？").font(.system(size: 42, weight: .bold))
-          Text("点开底栏，看余额和重置倒计时。").font(.system(size: 19))
-          Divider().padding(.vertical, 8)
-          Text("Codex").font(.title2.bold())
-          Text("点数还剩 45,000，按示例基准折算为 72%。\n本周还剩 81%，两项分开显示。")
-          Text("Gemini").font(.title2.bold())
-          Text("5 小时额度还剩 64%，本周还剩 93%。\n展开后可分别查看下次重置时间。")
-          Text("可选接入   /   虚拟额度与时间").font(.caption).foregroundStyle(.white.opacity(0.7)).padding(
-            .top, 14)
-        }.font(.system(size: 16)).lineSpacing(5).frame(width: 405, alignment: .leading)
-        Spacer()
-        BarView(m: m).frame(width: 285, height: 347 + m.quotaHeight)
-          .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 24))
-      }.padding(.horizontal, 70).foregroundStyle(.white)
+      HStack(spacing: 38) {
+        VStack(alignment: .leading, spacing: 28) {
+          Label("CODEX  FOCUS  BAR", systemImage: "checkmark.square").tracking(1.6).foregroundStyle(
+            .cyan
+          ).font(.system(size: 14, weight: .semibold))
+          Text("今天，推进哪几条？").font(.system(size: 33, weight: .bold))
+          step("01", "点「＋」找会话", "从最近更新的会话里，按项目名或对话标题搜索。")
+          step("02", "只勾选今天要跟进的", "比如同属「松果笔记」的搜索和同步，可以同时选。地图切片还在跑，先留在后台。")
+          step("03", "按自己的顺序排", "先勾选的排在前面。点「完成」后，随时可以右键调整。")
+          Text("选择会话  /  虚拟数据演示").font(.caption).foregroundStyle(.white.opacity(0.6))
+        }.foregroundStyle(.white).frame(width: 332, alignment: .leading)
+        ChooseView(m: m).frame(width: 530, height: 592)
+          .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+          .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.16)))
+          .shadow(color: .black.opacity(0.24), radius: 18, y: 12)
+      }
     }.environment(\.colorScheme, .dark)
   }
 }

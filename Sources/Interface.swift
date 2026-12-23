@@ -218,6 +218,29 @@ struct StatusMark: View {
     }.frame(width: 18, height: 18).accessibilityLabel(running ? "进行中" : "已完成")
   }
 }
+struct ConversationMark: View {
+  @ObservedObject var m: Model
+  let id: String
+  let state: Activity
+  var body: some View {
+    Group {
+      if m.asking.contains(id) {
+        Image(systemName: "questionmark.circle.fill").font(.system(size: 17)).foregroundStyle(
+          Color(nsColor: .systemBlue))
+      } else if state == .working {
+        StatusMark(running: true)
+      } else if m.focus.ids.contains(id) {
+        Circle().fill(Color.blue.opacity(m.nextID == id ? 1 : 0.41)).frame(
+          width: 10, height: 10)
+      } else {
+        Image(
+          systemName: state == .finished
+            ? "checkmark" : state == .stopped ? "stop.circle" : "minus"
+        ).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+      }
+    }.frame(width: 18, height: 18)
+  }
+}
 struct ChatRow: View {
   @ObservedObject var m: Model
   let id: String
@@ -232,25 +255,9 @@ struct ChatRow: View {
     let c = m.chat(id)
     let state: Activity = c == nil ? .unavailable : (m.states[id] ?? .idle)
     let active = m.focus.current == id
-    let working = state == .working
     Button(action: { if let c { m.jump(c) } else { m.choose() } }) {
       HStack(spacing: 11) {
-        Group {
-          if m.asking.contains(id) {
-            Image(systemName: "questionmark.circle.fill").font(.system(size: 17)).foregroundStyle(
-              Color(nsColor: .systemBlue))
-          } else if working {
-            StatusMark(running: true)
-          } else if m.focus.ids.contains(id) {
-            Circle().fill(Color.blue.opacity(m.nextID == id ? 1 : 0.41)).frame(
-              width: 10, height: 10)
-          } else {
-            Image(
-              systemName: state == .finished
-                ? "checkmark" : state == .stopped ? "stop.circle" : "minus"
-            ).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-          }
-        }.frame(width: 18, height: 18)
+        ConversationMark(m: m, id: id, state: state)
         VStack(alignment: .leading, spacing: 3) {
           Text(c?.title ?? "读取会话…").font(.system(size: 14, weight: active ? .semibold : .medium))
             .lineLimit(1)
