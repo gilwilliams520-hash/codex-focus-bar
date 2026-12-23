@@ -131,7 +131,7 @@ func check(_ dir: String) throws {
   precondition(m.draft == m.pinned && m.pinned.count == 5 && m.chats.count == 14)
   precondition(m.chats.filter { m.pinned.contains($0.id) }.map(\.id) == m.draft)
   render(Comparison(m: m), NSSize(width: 1180, height: 1540), dir + "/before-after.png")
-  render(Showcase(m: m), NSSize(width: 900, height: 536), dir + "/overview.png")
+  render(Showcase(m: m), NSSize(width: 1180, height: 800), dir + "/overview.png")
   render(
     NotesShowcase(title: a[0].title, text: sample, items: tasks), NSSize(width: 900, height: 500),
     dir + "/notes.png")
@@ -183,27 +183,21 @@ private struct Showcase: View {
   var body: some View {
     ZStack {
       CanvasBackground()
-      HStack(spacing: 0) {
-        VStack(alignment: .leading, spacing: 22) {
-          Label("CODEX  FOCUS  BAR", systemImage: "rectangle.leftthird.inset.filled")
-            .font(.system(size: 14, weight: .semibold, design: .rounded)).tracking(1.8)
-            .foregroundStyle(.cyan)
-          Text("Codex 专注栏").font(.system(size: 50, weight: .bold))
-          Text("只看手上这几个会话。").font(.system(size: 22)).padding(.top, -16)
+      VStack(spacing: 24) {
+        HStack(alignment: .firstTextBaseline) {
+          Text("把屏幕留给正在做的事。").font(.system(size: 34, weight: .bold))
           Spacer()
-          feature("questionmark.bubble", "先看等你回答的问题", "一个入口，依次打开提问和待看回复。")
+          Text("Codex 专注栏    /    虚拟数据演示").font(.system(size: 14)).foregroundStyle(.cyan)
+        }
+        Comparison(m: m).scene(true)
+        HStack(spacing: 0) {
+          feature("questionmark.bubble", "先看等你回答的问题", "点「待看」，先处理提问，再看回复。")
+          Spacer()
           feature("checklist", "把下一步留在会话旁", "悬停看标注，点数字继续处理待办。")
-          feature("macwindow", "跟随 Codex 自动显隐", "切到其他应用，专注栏就让出屏幕。")
           Spacer()
-          Text("macOS 26+   /   Apple Silicon     ·     虚拟数据演示").font(.system(size: 12))
-            .foregroundStyle(.white.opacity(0.6))
-        }.foregroundStyle(.white).frame(height: 416)
-        Spacer()
-        BarView(m: m).frame(width: 285, height: 347 + m.quotaHeight)
-          .background(.black.opacity(0.34), in: RoundedRectangle(cornerRadius: 24))
-          .shadow(color: .black.opacity(0.2), radius: 20, y: 12)
-          .scaleEffect(1.09).padding(.trailing, 17)
-      }.padding(.horizontal, 65)
+          feature("macwindow", "跟随 Codex 自动显隐", "切到其他应用，专注栏就让出屏幕。")
+        }.padding(.horizontal, 10)
+      }.frame(width: 1088).foregroundStyle(.white)
     }.environment(\.colorScheme, .dark)
   }
 }
@@ -259,7 +253,7 @@ private struct Comparison: View {
       .padding(.horizontal, 13).frame(width: 310, height: 540).background(Color(white: 0.137))
   }
 
-  var work: some View {
+  func work(_ after: Bool) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       Text("让搜索结果支持键盘操作，选中文输入法候选词时别误开笔记。")
         .padding(.horizontal, 17).padding(.vertical, 12).background(
@@ -305,7 +299,8 @@ private struct Comparison: View {
         }.foregroundStyle(.white.opacity(0.76))
       }.padding(15).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.12)))
-    }.font(.system(size: 16)).frame(width: 648, height: 488).frame(width: 778, height: 540)
+    }.font(.system(size: 16)).frame(width: after ? 790 : 648, height: 488).frame(
+      width: after ? 880 : 778, height: 540)
   }
   func scene(_ after: Bool) -> some View {
     VStack(spacing: 0) {
@@ -319,7 +314,7 @@ private struct Comparison: View {
           Image(systemName: "chevron.right").opacity(0.4)
           Spacer()
           Image(systemName: "square.and.pencil")
-        }.padding(.horizontal, 16).frame(width: 310, height: 40).background(
+        }.padding(.horizontal, 16).frame(width: after ? 208 : 310, height: 40).background(
           after ? Color.clear : Color(white: 0.137))
         HStack(spacing: 10) {
           Text("松果笔记").foregroundStyle(.white.opacity(0.58))
@@ -337,12 +332,14 @@ private struct Comparison: View {
               Color(red: 0.105, green: 0.155, blue: 0.227), in: RoundedRectangle(cornerRadius: 24)
             )
             .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.16)))
-            .shadow(color: .black.opacity(0.25), radius: 12, y: 6).padding(.top, 24)
-            .frame(width: 310, height: 540, alignment: .top)
+            .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+            .scaleEffect(0.64, anchor: .top)
+            .frame(width: 208, height: 540, alignment: .top)
+            .offset(y: 24)
         } else {
           tree
         }
-        work
+        work(after)
       }
     }.frame(width: 1088).background(Color(white: 0.098)).clipShape(
       RoundedRectangle(cornerRadius: 18)
