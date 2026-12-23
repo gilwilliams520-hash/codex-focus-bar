@@ -117,6 +117,8 @@ func check(_ dir: String) throws {
   let extra = [
     ("离线地图切片", "北岸地图", 90), ("日程提醒适配", "风铃日历", 285), ("批量生成缩略图", "山雀相册", 1220),
     ("整理订阅列表", "雨声电台", 1400), ("订单列表分页", "拾光小店", 1520),
+    ("生成封面预览", "海盐工作室", 1360), ("同步阅读进度", "一页读书", 1660), ("导入烘焙记录", "咖啡豆档案", 1880),
+    ("更新浇水计划", "青苔花园", 2240),
   ]
   for (title, project, seconds) in extra {
     let chat = Chat(
@@ -126,10 +128,9 @@ func check(_ dir: String) throws {
     m.states[chat.id] = .working
   }
   m.chats.sort { $0.updated > $1.updated }
-  precondition(m.draft == m.pinned && m.pinned.count == 5 && m.chats.count == 10)
+  precondition(m.draft == m.pinned && m.pinned.count == 5 && m.chats.count == 14)
   precondition(m.chats.filter { m.pinned.contains($0.id) }.map(\.id) == m.draft)
-  render(Comparison(m: m), NSSize(width: 1086, height: 760), dir + "/before-after.png")
-  render(SelectionShowcase(m: m), NSSize(width: 1000, height: 660), dir + "/selection.png")
+  render(Comparison(m: m), NSSize(width: 1180, height: 1540), dir + "/before-after.png")
   render(Showcase(m: m), NSSize(width: 900, height: 536), dir + "/overview.png")
   render(
     NotesShowcase(title: a[0].title, text: sample, items: tasks), NSSize(width: 900, height: 500),
@@ -139,7 +140,7 @@ func check(_ dir: String) throws {
     let pdf = CGContext(
       URL(fileURLWithPath: dir + "/Codex-Focus-Bar.pdf") as CFURL, mediaBox: &page, nil)
   else { throw LocalError("无法创建 PDF") }
-  for name in ["before-after", "selection", "overview", "notes"] {
+  for name in ["before-after", "overview", "notes"] {
     let url = URL(fileURLWithPath: dir + "/" + name + ".png")
     guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
       let image = CGImageSourceCreateImageAtIndex(src, 0, nil)
@@ -229,7 +230,7 @@ private struct NotesShowcase: View {
   }
 }
 
-// The project tree and chat canvas below are illustrations. The right panel uses the actual BarView.
+// The project tree and chat canvas below are illustrations. The lower panel uses the actual BarView.
 private struct Comparison: View {
   @ObservedObject var m: Model
   let projects = [
@@ -237,158 +238,180 @@ private struct Comparison: View {
   ]
   var tree: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Label("新建会话", systemImage: "square.and.pencil").frame(height: 23)
-      Label("搜索", systemImage: "magnifyingglass").frame(height: 23)
-      Text("项目").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.5))
-        .frame(height: 23)
       ForEach(projects, id: \.self) { project in
         HStack(spacing: 7) {
-          Image(systemName: "folder").frame(width: 13)
+          Image(systemName: "folder").font(.system(size: 12)).foregroundStyle(.white.opacity(0.64))
           Text(project).fontWeight(.medium)
         }.frame(height: 19)
         ForEach(m.chats.filter { $0.project == project }) { item in
-          HStack(spacing: 6) {
-            ConversationMark(m: m, id: item.id, state: m.states[item.id] ?? .idle).scaleEffect(0.89)
-            Text(item.title).foregroundStyle(.white.opacity(0.80))
+          HStack(spacing: 7) {
+            ConversationMark(m: m, id: item.id, state: m.states[item.id] ?? .idle).scaleEffect(0.95)
+            Text(item.title).foregroundStyle(.white.opacity(0.8))
             Spacer()
-          }.padding(.leading, 15).frame(height: 20)
+            Text(item.age).font(.system(size: 10)).foregroundStyle(.white.opacity(0.42))
+          }.padding(.leading, 15).padding(.trailing, 6).frame(height: 21)
             .background(
-              .white.opacity(item.id == m.focus.current ? 0.1 : 0),
-              in: RoundedRectangle(cornerRadius: 5))
+              .white.opacity(item.id == m.focus.current ? 0.11 : 0),
+              in: RoundedRectangle(cornerRadius: 6))
         }
       }
-      Spacer(minLength: 0)
-    }.font(.system(size: 12)).foregroundStyle(.white.opacity(0.86)).padding(.horizontal, 12)
-      .frame(width: 264, height: 504).background(Color(white: 0.135))
+    }.font(.system(size: 13)).foregroundStyle(.white.opacity(0.9))
+      .padding(.horizontal, 13).frame(width: 310, height: 540).background(Color(white: 0.137))
   }
+
   var work: some View {
-    VStack(alignment: .leading, spacing: 15) {
-      Text("搜索页的键盘操作").font(.headline)
-      Divider()
-      Text("让搜索结果支持键盘选择。").font(.system(size: 12)).padding(9).background(
-        .white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-      Text("方向键已接入搜索列表，接下来检查中文输入法的回车行为。").font(.system(size: 12)).lineSpacing(5)
-      VStack(alignment: .leading, spacing: 8) {
-        Text("SearchView.swift").foregroundStyle(.white.opacity(0.6))
-        Text("case .downArrow:").foregroundStyle(.cyan)
-        Text("    moveSelection(1)")
-        Text("case .upArrow:").foregroundStyle(.cyan)
-        Text("    moveSelection(-1)")
-      }.font(.system(size: 11, design: .monospaced)).padding(10).background(
-        .black.opacity(0.25), in: RoundedRectangle(cornerRadius: 9))
+    VStack(alignment: .leading, spacing: 0) {
+      Text("让搜索结果支持键盘操作，选中文输入法候选词时别误开笔记。")
+        .padding(.horizontal, 17).padding(.vertical, 12).background(
+          .white.opacity(0.085), in: RoundedRectangle(cornerRadius: 17)
+        )
+        .frame(maxWidth: .infinity, alignment: .trailing)
       Spacer()
-      HStack {
-        Text("继续对话…")
-        Spacer()
-        Image(systemName: "arrow.up.circle.fill")
-      }.foregroundStyle(.white.opacity(0.52)).padding(12).background(
-        .white.opacity(0.07), in: RoundedRectangle(cornerRadius: 13))
-    }.padding(14).frame(width: 225, height: 504).foregroundStyle(.white.opacity(0.68))
+      Text("搜索页的键盘操作").font(.system(size: 21, weight: .semibold))
+      Text("方向键已经能上下选择结果。输入法还在组词时，回车交给输入法处理。")
+        .padding(.top, 10).foregroundStyle(.white.opacity(0.81))
+      VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 8) {
+          Image(systemName: "chevron.left.forwardslash.chevron.right")
+          Text("SearchView.swift").fontWeight(.medium)
+          Spacer()
+          Image(systemName: "doc.on.doc")
+        }.font(.system(size: 13)).foregroundStyle(.white.opacity(0.62)).padding(.bottom, 14)
+        VStack(alignment: .leading, spacing: 6) {
+          Text("guard !isComposing else { return .ignored }").foregroundStyle(
+            Color(red: 0.67, green: 0.82, blue: 1))
+          Text("switch key {").foregroundStyle(.white.opacity(0.9))
+          Text("case .downArrow:  moveSelection(1)")
+          Text("case .upArrow:    moveSelection(-1)")
+          Text("default:          return .ignored")
+          Text("}")
+        }.font(.system(size: 14, design: .monospaced)).foregroundStyle(
+          Color(red: 0.73, green: 0.89, blue: 0.84))
+      }.padding(17).background(.black.opacity(0.24), in: RoundedRectangle(cornerRadius: 13))
+        .padding(.vertical, 17)
+      HStack(spacing: 9) {
+        Image(systemName: "terminal")
+        Text("正在测试中文输入和空结果两种情况…")
+      }.font(.system(size: 14)).foregroundStyle(.white.opacity(0.60))
+      Spacer()
+      VStack(alignment: .leading, spacing: 22) {
+        Text("继续对话…").foregroundStyle(.white.opacity(0.48))
+        HStack(spacing: 16) {
+          Image(systemName: "plus")
+          Label("本地", systemImage: "desktopcomputer").font(.system(size: 13))
+          Spacer()
+          Image(systemName: "mic")
+          Image(systemName: "arrow.up.circle.fill").font(.system(size: 24))
+        }.foregroundStyle(.white.opacity(0.76))
+      }.padding(15).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.12)))
+    }.font(.system(size: 16)).frame(width: 648, height: 488).frame(width: 778, height: 540)
   }
   func scene(_ after: Bool) -> some View {
     VStack(spacing: 0) {
-      HStack(spacing: 6) {
-        ForEach([Color.red, .yellow, .green], id: \.self) { color in
-          Circle().fill(color.opacity(0.82)).frame(width: 9, height: 9)
-        }
-        Image(systemName: "sidebar.left").padding(.leading, 9)
-        Spacer()
-        Text("Codex").font(.system(size: 13, weight: .medium))
-        Spacer()
-        Image(systemName: "ellipsis").frame(width: 68, alignment: .trailing)
-      }.padding(.horizontal, 14).frame(height: 33).background(Color(white: 0.135))
       HStack(spacing: 0) {
-        if !after { tree } else { Spacer() }
+        HStack(spacing: 7) {
+          ForEach([Color.red, .yellow, .green], id: \.self) { color in
+            Circle().fill(color.opacity(0.9)).frame(width: 10, height: 10)
+          }
+          Image(systemName: "sidebar.left").padding(.leading, 13)
+          Image(systemName: "chevron.left").padding(.leading, 10)
+          Image(systemName: "chevron.right").opacity(0.4)
+          Spacer()
+          Image(systemName: "square.and.pencil")
+        }.padding(.horizontal, 16).frame(width: 310, height: 40).background(
+          after ? Color.clear : Color(white: 0.137))
+        HStack(spacing: 10) {
+          Text("松果笔记").foregroundStyle(.white.opacity(0.58))
+          Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+          Text("搜索页的键盘操作").fontWeight(.medium)
+          Spacer()
+          Image(systemName: "ellipsis")
+          Image(systemName: "sidebar.right").padding(.leading, 10)
+        }.padding(.horizontal, 22)
+      }.frame(height: 40).font(.system(size: 14))
+      HStack(spacing: 0) {
+        if after {
+          BarView(m: m).frame(width: 285, height: 347 + m.quotaHeight)
+            .background(
+              Color(red: 0.105, green: 0.155, blue: 0.227), in: RoundedRectangle(cornerRadius: 24)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.16)))
+            .shadow(color: .black.opacity(0.25), radius: 12, y: 6).padding(.top, 24)
+            .frame(width: 310, height: 540, alignment: .top)
+        } else {
+          tree
+        }
         work
-      }.frame(width: 489, height: 504)
-    }.frame(width: 489).background(Color(white: 0.095)).clipShape(
-      RoundedRectangle(cornerRadius: 15)
+      }
+    }.frame(width: 1088).background(Color(white: 0.098)).clipShape(
+      RoundedRectangle(cornerRadius: 18)
     )
-    .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.14)))
-    .overlay(alignment: .leading) {
-      if after {
-        BarView(m: m).frame(width: 285, height: 347 + m.quotaHeight)
-          .background(
-            Color(red: 0.09, green: 0.16, blue: 0.26).opacity(0.97),
-            in: RoundedRectangle(cornerRadius: 24)
-          )
-          .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.18)))
-          .shadow(color: .black.opacity(0.4), radius: 15, y: 8).scaleEffect(0.89, anchor: .leading)
-          .padding(.leading, 10).offset(y: -45)
-      }
-    }
+    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.13)))
   }
-  func side(_ after: Bool) -> some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack(spacing: 10) {
-        Text(after ? "AFTER" : "BEFORE").font(.system(size: 12, weight: .bold, design: .rounded))
-          .tracking(1.3)
-          .foregroundStyle(after ? Color.cyan : Color.white.opacity(0.66))
-        Text(after ? "只看今天要推进的 5 条对话" : "工作区里，太多项目同时在跑").font(.system(size: 18, weight: .semibold))
+  var selection: some View {
+    HStack(spacing: 0) {
+      VStack(alignment: .leading, spacing: 6) {
+        Label("选择专注会话", systemImage: "plus.circle").font(.system(size: 19, weight: .semibold))
+        Text("已选 5 条，按勾选顺序排列").font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
+      }.frame(width: 234, alignment: .leading)
+      let options = Array(m.chats.prefix(8))
+      VStack(alignment: .leading, spacing: 13) {
+        ForEach(0..<2, id: \.self) { i in
+          HStack(spacing: 0) {
+            ForEach(options[(i * 4)..<(i * 4 + 4)]) { chat in
+              let on = m.draft.contains(chat.id)
+              HStack(spacing: 7) {
+                Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 16))
+                  .foregroundStyle(on ? Color.cyan : Color.white.opacity(0.4))
+                Text(chat.title).font(.system(size: 14)).foregroundStyle(
+                  .white.opacity(on ? 0.96 : 0.55))
+              }.frame(width: 181, alignment: .leading)
+            }
+          }
+        }
       }
-      scene(after)
-    }
+      Spacer()
+      Text("完成").font(.system(size: 14, weight: .medium)).padding(.horizontal, 16).padding(
+        .vertical, 7
+      )
+      .background(.blue, in: Capsule())
+    }.padding(.horizontal, 19).frame(height: 86).background(
+      .white.opacity(0.065), in: RoundedRectangle(cornerRadius: 15))
+  }
+  func caption(_ after: Bool) -> some View {
+    HStack(spacing: 13) {
+      Text(after ? "AFTER" : "BEFORE").font(.system(size: 14, weight: .bold, design: .rounded))
+        .tracking(1.6)
+        .foregroundStyle(after ? Color.cyan : Color.white.opacity(0.7))
+      Text(after ? "只看今天要推进的 5 条对话" : "工作区里，太多项目同时在跑").font(.system(size: 21, weight: .semibold))
+      Spacer()
+    }.padding(.bottom, 11)
   }
   var body: some View {
     ZStack {
       CanvasBackground()
       VStack(spacing: 0) {
         HStack {
-          Text("Attention Is All You Need").font(.system(size: 38, weight: .bold))
+          Text("Attention Is All You Need").font(.system(size: 40, weight: .bold))
           Spacer()
           Label("Codex 专注栏", systemImage: "rectangle.leftthird.inset.filled").foregroundStyle(.cyan)
-            .font(.headline)
+            .font(.system(size: 18, weight: .semibold))
         }
-        Text("你的注意力也需要集中，才能办大事。").font(.system(size: 19, weight: .medium)).foregroundStyle(
-          .white.opacity(0.82)
-        ).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 3).padding(.bottom, 22)
-        HStack(spacing: 30) {
-          side(false)
-          side(true)
-        }
+        Text("你的注意力也需要集中，才能办大事。").font(.system(size: 19, weight: .medium))
+          .foregroundStyle(.white.opacity(0.82)).frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.top, 4).padding(.bottom, 22)
+        caption(false)
+        scene(false)
+        selection.padding(.vertical, 17)
+        caption(true)
+        scene(true)
         HStack {
           Text("其他项目继续运行。哪些对话留在眼前，由你自己选。").font(.system(size: 14))
           Spacer()
           Text("场景示意  ·  全部为虚拟数据").font(.system(size: 12))
-        }.foregroundStyle(.white.opacity(0.67)).padding(.top, 17)
-      }.frame(width: 1008).foregroundStyle(.white)
-    }.environment(\.colorScheme, .dark)
-  }
-}
-
-private struct SelectionShowcase: View {
-  @ObservedObject var m: Model
-  func step(_ number: String, _ title: String, _ caption: String) -> some View {
-    HStack(alignment: .top, spacing: 15) {
-      Text(number).font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(
-        .cyan
-      ).padding(.top, 3)
-      VStack(alignment: .leading, spacing: 7) {
-        Text(title).font(.system(size: 18, weight: .semibold))
-        Text(caption).font(.system(size: 15)).lineSpacing(4).foregroundStyle(.white.opacity(0.72))
-          .fixedSize(horizontal: false, vertical: true)
-      }
-    }
-  }
-  var body: some View {
-    ZStack {
-      CanvasBackground()
-      HStack(spacing: 38) {
-        VStack(alignment: .leading, spacing: 28) {
-          Label("CODEX  FOCUS  BAR", systemImage: "checkmark.square").tracking(1.6).foregroundStyle(
-            .cyan
-          ).font(.system(size: 14, weight: .semibold))
-          Text("今天，推进哪几条？").font(.system(size: 33, weight: .bold))
-          step("01", "点「＋」找会话", "从最近更新的会话里，按项目名或对话标题搜索。")
-          step("02", "只勾选今天要跟进的", "比如同属「松果笔记」的搜索和同步，可以同时选。地图切片还在跑，先留在后台。")
-          step("03", "按自己的顺序排", "先勾选的排在前面。点「完成」后，随时可以右键调整。")
-          Text("选择会话  /  虚拟数据演示").font(.caption).foregroundStyle(.white.opacity(0.6))
-        }.foregroundStyle(.white).frame(width: 332, alignment: .leading)
-        ChooseView(m: m).frame(width: 530, height: 592)
-          .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-          .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.16)))
-          .shadow(color: .black.opacity(0.24), radius: 18, y: 12)
-      }
+        }.foregroundStyle(.white.opacity(0.67)).padding(.top, 16)
+      }.frame(width: 1088).foregroundStyle(.white)
     }.environment(\.colorScheme, .dark)
   }
 }
