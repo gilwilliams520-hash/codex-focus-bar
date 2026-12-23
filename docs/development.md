@@ -2,6 +2,13 @@
 
 专注栏运行在独立的 macOS 辅助应用进程里。SwiftUI 负责内容，AppKit 的非激活面板负责悬浮和窗口位置。运行时不注入 Codex 进程。构建使用系统框架和 SQLite，无需下载 Swift 包。
 
+## 构建与安装
+
+- `Package.swift` 定义主程序 CodexFocus 和命令行辅助程序 focusbar。运行 `bash build.sh` 时，Swift Package Manager 在独立临时目录以 Release 模式编译两个 arm64 目标，不依赖第三方 Swift 包。
+- 构建脚本在新目录组装应用，版本和应用标识来自 `Info.plist`。依次对辅助程序、主程序和应用包进行本机临时签名，递归严格校验通过后才替换 `.build/Codex 专注栏.app`。
+- `bash install.sh` 先检查安装目标，再调用构建脚本。新应用复制到用户应用目录内的临时位置，再次校验后替换公开版。若移动新包失败，会尝试恢复旧包。无需 sudo，不自动运行。原缓存目录不会被清理。
+- 诊断构建问题时请记录 `git rev-parse HEAD`、`git status --short`、`sw_vers` 和 `xcrun swift --version`。签名校验只能检查签名和完整性，不能确认没有恶意软件。遇到系统安全拦截请停止，报告时不要附带账户、私人路径或会话记录。
+
 ## 从哪个文件开始
 
 | 文件 | 职责 |
@@ -22,10 +29,10 @@
 
 ### 可选的按键联动
 
-可以让支持 Shell 命令的遥控器或快捷键工具调用随应用编译的 [focusbar](../Helper/main.swift)。建议只在 Codex 前台时绑定。下列路径对应刚构建的应用，移动应用后需相应更改。
+可以让支持 Shell 命令的遥控器或快捷键工具调用随应用编译的 [focusbar](../Helper/main.swift)。建议只在 Codex 前台时绑定。下列路径对应安装后的应用。旧版按键若指向缓存目录，更新后请改用此路径。
 
 ```bash
-tool="$HOME/Library/Caches/io.github.gilwilliams520-hash.codex-focus-bar/Codex 专注栏.app/Contents/MacOS/focusbar"
+tool="$HOME/Applications/Codex 专注栏.app/Contents/MacOS/focusbar"
 "$tool" status
 "$tool" toggle-previous
 "$tool" next-completed

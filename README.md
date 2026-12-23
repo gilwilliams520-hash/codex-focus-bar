@@ -54,18 +54,32 @@
 
 ## 从源码运行
 
-需要 **Apple Silicon Mac、macOS 26 或更高版本**，以及带 macOS 26 或更新 SDK 的 Xcode。正常使用还需要本机 Codex 桌面应用和兼容的本地会话库。无需额外 API 密钥。
+需要 **Apple Silicon Mac、macOS 26 或更高版本、Xcode 26 或更高版本**（含 Swift 6.2 和 macOS 26 SDK）。正常使用还需要本机 Codex 桌面应用和兼容的本地会话库。无需额外 API 密钥。
+
+> **安全提示**　有用户反馈启动时 macOS 提示「已阻止恶意软件并移到废纸篓」，原因仍在排查。遇到这一提示请停止安装和运行，保留截图、发生时间、macOS 版本及源码提交号。不要恢复被拦截的应用或关闭系统保护。下列脚本只进行本机临时签名和完整性校验，未经 Apple 公证。
+
+### 首次安装
+
+在终端运行以下命令。让 Codex 代为安装时，也请按这套流程执行，遇到报错就停下，不自行修改脚本或安全设置。
 
 ```bash
 git clone https://github.com/gilwilliams520-hash/codex-focus-bar.git
 cd codex-focus-bar
-bash build.sh
-open "$HOME/Library/Caches/io.github.gilwilliams520-hash.codex-focus-bar/Codex 专注栏.app"
+git rev-parse --short HEAD
+bash install.sh
 ```
 
-切回 Codex，点「＋」开始选择。专注栏只在 Codex 位于前台时显示，切到别的应用会自动隐藏。拖动标题栏可改变位置。点 × 会隐藏专注栏，通过 macOS 菜单栏图标可以找回，也可以选择「移回屏幕左侧」或退出。
+安装完成后，从访达的「前往文件夹」打开 `~/Applications`，双击「Codex 专注栏」。切回 Codex，点「＋」选择会话。标题栏可以拖动，点 × 只会隐藏，菜单栏图标可以找回。只想编译时，在仓库运行 `bash build.sh`，产物位于 `.build/Codex 专注栏.app`。
 
-构建脚本只在本机签名，不会修改 Codex 或设置登录自启。长期使用可先退出，再把生成的应用复制到个人「应用程序」文件夹，避免系统清理缓存后找不到它。请避免同时运行不同版本。
+### 更新与卸载
+
+先从菜单栏退出专注栏，再在原仓库目录运行以下命令。旧版若从缓存目录运行，也请先退出，避免重复启动。
+
+```bash
+git pull --ff-only && bash install.sh
+```
+
+安装脚本不会自动启动、设置登录自启或改写 Codex。更新保留原公开版的会话勾选、标注和清单。同名的其他版本不会自动覆盖。卸载时退出后将 `~/Applications/Codex 专注栏.app` 移到废纸篓，偏好数据仍保留在本机。
 
 ### 只看演示
 
