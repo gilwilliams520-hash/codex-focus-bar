@@ -28,6 +28,7 @@ final class Model: ObservableObject {
       if changed { onSize() }
     }
   }
+  var firstReadFailure: TimeInterval?
   @Published var error = ""
   @Published var busy = false
   @Published var limit = 30
@@ -82,7 +83,7 @@ final class Model: ObservableObject {
       return
     }
     counter += 1
-    let reload = force || counter % 5 == 0 || chats.isEmpty
+    let reload = force || counter % 5 == 0 || chats.isEmpty || firstReadFailure != nil
     let old = chats
     let keep = pinned
     let amount = limit
@@ -129,13 +130,13 @@ final class Model: ObservableObject {
           }
           if result != chats { chats = result }
           if flags != states { states = flags }
-          if reload && !error.isEmpty { error = "" }
+          if reload { recordReadSuccess() }
           complete()
         }
       } catch {
-        let message = error.localizedDescription
+        let failure = error as? ReadFailure ?? .other
         DispatchQueue.main.async { [self] in
-          self.error = message
+          self.recordReadFailure(failure)
           complete()
         }
       }

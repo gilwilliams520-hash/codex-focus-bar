@@ -14,6 +14,7 @@ func render<T: View>(_ view: T, _ size: NSSize, _ path: String) {
   try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
 }
 func check(_ dir: String) throws {
+  try checkReadRecovery()
   checkFocus()
   try checkQuestions()
   try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)

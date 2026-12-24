@@ -26,6 +26,8 @@
 
 应用默认识别的前台标识为 `com.openai.codex`，跳转使用 `codex://threads/<会话 ID>`。支持本机默认的 `~/.codex` 目录。会话列表依赖 `state_5.sqlite` 中的 threads 和 projects 表。遇到缺少列或表的提示，请先核对本机版本和 Store.swift 中的只读查询，避免修改原库。
 
+会话列表读取失败时保留上次成功的结果，约每 2 秒后台重试。连续失败满 60 秒后显示提醒，恢复后自动清除。只有明确缺表或缺字段时才提示检查版本。 详见 [ReadRecovery.swift](../Sources/ReadRecovery.swift)。
+
 后台约每 2 秒检查所选会话的日志，初次读取每条最多 4 MiB。时间较早的提问可能不在读取范围内。可选的 `.codex-global-state.sqlite` 只用于辅助判断未读。普通会话运行中不会进入完成队列。系统接受深链也不保证目标已加载。
 
 ### 手动锁定

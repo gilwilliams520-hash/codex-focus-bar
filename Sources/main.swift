@@ -203,7 +203,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       self.visibility()
       quotaTick = (quotaTick + 1) % 5
       if quotaTick == 0 && self.bar.isVisible { self.m.updateQuota() }
-      if !self.m.picker { self.m.refresh(force: false) }
+      if !self.m.picker || self.m.firstReadFailure != nil { self.m.refresh(force: false) }
     }
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)

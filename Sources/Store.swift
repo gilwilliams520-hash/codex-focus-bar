@@ -33,14 +33,16 @@ struct LocalError: LocalizedError {
 }
 struct LocalStore {
   static let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
-  static func read(limit: Int, selected: [String]) throws -> [Chat] {
+  static func read(
+    limit: Int, selected: [String], database: URL = home.appendingPathComponent("state_5.sqlite")
+  ) throws -> [Chat] {
     var db: OpaquePointer?
     defer { if let db { sqlite3_close(db) } }
     guard
       sqlite3_open_v2(
-        home.appendingPathComponent("state_5.sqlite").path, &db,
+        database.path, &db,
         SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK
-    else { throw LocalError("无法读取本机 Codex 数据库，请确认 Codex 已打开。") }
+    else { throw ReadFailure.classify(db) }
     sqlite3_busy_timeout(db, 500)
     let keep = selected.filter { UUID(uuidString: $0) != nil }
     let slots = keep.map { _ in "?" }.joined(separator: ",")
@@ -55,7 +57,7 @@ struct LocalStore {
       """
     var stmt: OpaquePointer?
     guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
-      throw LocalError("Codex 数据表结构不匹配，请检查版本。")
+      throw ReadFailure.classify(db)
     }
     defer { sqlite3_finalize(stmt) }
     sqlite3_bind_int(stmt, 1, Int32(limit))
@@ -71,7 +73,7 @@ struct LocalStore {
     while true {
       let step = sqlite3_step(stmt)
       if step == SQLITE_DONE { break }
-      guard step == SQLITE_ROW else { throw LocalError("读取繁忙，稍后重试。") }
+      guard step == SQLITE_ROW else { throw ReadFailure.classify(db) }
       let id = field(0)
       guard UUID(uuidString: id) != nil, seen.insert(id).inserted else { continue }
       let name = field(1).split(whereSeparator: { $0.isNewline }).joined(separator: " ")
