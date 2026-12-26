@@ -20,16 +20,19 @@ enum RailLayout: String, CaseIterable {
 extension Model {
   var layout: RailLayout { pinned.isEmpty || collapsed ? .full : lockedLayout ?? .full }
   var locked: Bool { lockedLayout != nil }
-  var slimHeaderHeight: CGFloat { layout == .mini ? 64 : 38 }
   var barHeight: CGFloat {
-    if collapsed { return 46 }
+    if collapsed { return headerHeight }
     let rows = min(pinned.count, 8)
-    if layout == .full { return 57 + quotaHeight + CGFloat(pinned.isEmpty ? 100 : rows * 58) }
-    return slimHeaderHeight + 9 + CGFloat(rows * (layout == .mini ? 40 : 44))
+    if layout == .full {
+      return headerHeight + 11 + ManageRail.height + quotaHeight
+        + CGFloat(pinned.isEmpty ? 100 : rows * 58)
+    }
+    return headerHeight + 9 + (layout == .mini ? 0 : ManageRail.height)
+      + CGFloat(rows * (layout == .mini ? 40 : 44))
   }
   func restoreLayout() {
     lockedLayout = preferences.string(forKey: "lockedLayout").flatMap(RailLayout.init(rawValue:))
-    collapsed = lockedLayout == .full && preferences.bool(forKey: "lockedFolded")
+    collapsed = lockedLayout != nil && preferences.bool(forKey: "lockedFolded")
   }
   func setLayout(_ value: RailLayout?, folded: Bool = false) {
     lockedLayout = value
@@ -70,29 +73,18 @@ struct RailPin: View {
 struct SlimBar: View {
   @ObservedObject var m: Model
   var mini: Bool { m.layout == .mini }
+  @State private var hovered: String?
   var body: some View {
     VStack(spacing: 0) {
-      HStack(spacing: 3) {
-        if mini {
-          VStack(spacing: 0) {
-            Capsule().fill(.secondary).frame(width: 15, height: 2).frame(width: 38, height: 10)
-              .overlay(DragArea())
-            RailPin(m: m)
-            WidthToggle(m: m)
-          }
-        } else {
-          WidthToggle(m: m)
-          DragArea().frame(minWidth: 0, maxWidth: .infinity, maxHeight: 30).layoutPriority(-1)
-          Button("待看 \(m.count)") { if let c = m.nextChat { m.jump(c) } }.buttonStyle(.plain)
-            .disabled(m.nextChat == nil)
-          SmallButton(
-            icon: m.focus.resume == nil ? "arrow.uturn.backward" : "bookmark.fill", tip: "返回或续看",
-            action: m.goBack
-          ).disabled(m.previousChat == nil)
-          SmallButton(icon: "plus", tip: "选择会话", action: m.choose)
+      RailGrip(mini: mini, fold: m.fold)
+      if mini {
+        VStack(spacing: 0) {
           RailPin(m: m)
-        }
-      }.padding(.horizontal, mini ? 0 : 6).frame(height: m.slimHeaderHeight)
+          if m.locked { WidthToggle(m: m) }
+        }.frame(height: m.headerHeight - RailGrip.height)
+      } else {
+        RailTools(m: m)
+      }
       Divider().padding(.horizontal, 8)
       ScrollView {
         VStack(spacing: 0) {
@@ -118,7 +110,9 @@ struct SlimBar: View {
                   Text(m.chat(id)?.title ?? "会话不可用").lineLimit(1).font(
                     .system(size: 12.5, weight: .medium))
                   Spacer(minLength: 0)
-                  if m.focus.marked(id) {
+                  if hovered == id {
+                    Color.clear.frame(width: 22, height: 18)
+                  } else if m.focus.marked(id) {
                     Image(systemName: "bookmark.fill").foregroundStyle(Color(nsColor: .systemBlue))
                       .font(.caption)
                   }
@@ -137,15 +131,23 @@ struct SlimBar: View {
             }.buttonStyle(.plain).accessibilityLabel(m.chat(id)?.title ?? "会话").help(
               m.chat(id)?.title ?? "会话"
             )
+            .overlay(alignment: .trailing) {
+              if !mini && hovered == id { RemoveButton(m: m, id: id) }
+            }
+            .onHover { inside in
+              if inside { hovered = id } else if hovered == id { hovered = nil }
+            }
             .contextMenu {
               Button(m.focus.marked(id) ? "取消续看" : "保留为续看") {
                 if m.focus.marked(id) { m.focus.unmark(id) } else { m.focus.mark(id) }
               }
               Button("标注与待办…") { m.annotate(id) }
+              if !mini { Button("从专注栏移出") { m.removeChat(id) } }
             }
           }
         }.padding(.horizontal, mini ? 5 : 9).padding(.vertical, 4)
       }.scrollIndicators(.never)
+      if !mini { ManageRail(m: m) }
     }.frame(maxWidth: .infinity, maxHeight: .infinity)
       .foregroundStyle(Color(nsColor: .labelColor), Color(nsColor: .secondaryLabelColor))
       .glassEffect(.clear, in: RoundedRectangle(cornerRadius: mini ? 21 : 23, style: .continuous))

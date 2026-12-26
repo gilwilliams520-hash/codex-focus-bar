@@ -98,6 +98,7 @@ final class LogWatcher {
     var skipPartial = false
     var time: Double = 0
     var finishedAt = ""
+    var turn = ""
     var questions = Questions()
   }
   var cache: [String: Cursor] = [:]
@@ -136,6 +137,7 @@ final class LogWatcher {
       if let next = Self.event(lines) {
         c.last = next.0
         c.finishedAt = next.1
+        if next.0 == .working { c.turn = next.2 }
       }
       c.position += UInt64(span.count)
       c.time = stamp
@@ -144,7 +146,7 @@ final class LogWatcher {
     } catch { return .idle }
   }
   static func latest(_ lines: [Data]) -> Activity? { event(lines)?.0 }
-  static func event(_ lines: [Data]) -> (Activity, String)? {
+  static func event(_ lines: [Data]) -> (Activity, String, String)? {
     for line in lines.reversed() {
       guard line.prefix(240).range(of: Data("\"event_msg\"".utf8)) != nil,
         let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
@@ -152,9 +154,10 @@ final class LogWatcher {
         let body = obj["payload"] as? [String: Any], let type = body["type"] as? String
       else { continue }
       switch type {
-      case "task_started": return (.working, "")
-      case "task_complete": return (.finished, obj["timestamp"] as? String ?? "")
-      case "turn_aborted", "turn_failed": return (.stopped, "")
+      case "task_started":
+        return (.working, "", body["turn_id"] as? String ?? obj["timestamp"] as? String ?? "")
+      case "task_complete": return (.finished, obj["timestamp"] as? String ?? "", "")
+      case "turn_aborted", "turn_failed": return (.stopped, "", "")
       default: continue
       }
     }

@@ -18,6 +18,8 @@ func check(_ dir: String) throws {
   checkFocus()
   try checkQuestions()
   try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+  try checkLiveTurns(in: dir)
+  renderReviewExample(dir)
   let now = Date()
   let titles = [
     ("搜索页的键盘操作", "松果笔记"), ("修复离线同步冲突", "松果笔记"), ("空状态插画选哪一版", "纸飞机"), ("导出周报为 PDF", "灯塔看板"),
@@ -136,7 +138,12 @@ func check(_ dir: String) throws {
   precondition(!m.locked && m.layout == .full)
   m.toggleLock()
   m.toggleWidth()
-  precondition(m.locked && m.layout == .mini && m.barHeight == 273)
+  precondition(m.locked && m.layout == .mini && m.barHeight == 283)
+  m.updateRuns(
+    m.chats.filter { m.states[$0.id] == .working }.map {
+      RunningEntry(chat: $0, waiting: m.asking.contains($0.id), turn: "demo")
+    })
+  precondition(m.availableRuns.count == extra.count)
   for style in [RailLayout.compact, .mini] {
     m.setLayout(style)
     m.toggleWidth()
@@ -148,6 +155,11 @@ func check(_ dir: String) throws {
     precondition(reread.locked && reread.layout == style)
     m.restoreLayout()
     precondition(m.layout == style && m.locked)
+    m.fold()
+    reread.restoreLayout()
+    precondition(reread.collapsed && reread.lockedLayout == style)
+    m.fold()
+    precondition(!m.collapsed && m.layout == style)
     render(
       BarView(m: m).background(
         Color(red: 0.09, green: 0.14, blue: 0.21), in: RoundedRectangle(cornerRadius: 22)),
@@ -157,7 +169,7 @@ func check(_ dir: String) throws {
   m.toggleWidth()
   m.fold()
   reread.restoreLayout()
-  precondition(reread.locked && reread.collapsed && reread.barHeight == 46)
+  precondition(reread.locked && reread.collapsed && reread.barHeight == 54)
   m.fold()
   precondition(m.locked && !m.collapsed)
   m.toggleLock()
@@ -175,7 +187,7 @@ func check(_ dir: String) throws {
     let pdf = CGContext(
       URL(fileURLWithPath: dir + "/Codex-Focus-Bar.pdf") as CFURL, mediaBox: &page, nil)
   else { throw LocalError("无法创建 PDF") }
-  for name in ["before-after", "overview", "notes"] {
+  for name in ["before-after", "running-preview", "overview", "notes"] {
     let url = URL(fileURLWithPath: dir + "/" + name + ".png")
     guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
       let image = CGImageSourceCreateImageAtIndex(src, 0, nil)
@@ -230,7 +242,7 @@ private struct Showcase: View {
           Spacer()
           feature("checklist", "把下一步留在会话旁", "悬停看标注，点数字继续处理待办。")
           Spacer()
-          feature("macwindow", "跟随 Codex 自动显隐", "切到其他应用，专注栏就让出屏幕。")
+          feature("arrow.down.to.line", "从运行中的会话里挑选", "勾选后加入，移出不会停止任务。")
         }.padding(.horizontal, 10)
       }.frame(width: 1088).foregroundStyle(.white)
     }.environment(\.colorScheme, .dark)
@@ -362,7 +374,7 @@ private struct Comparison: View {
       }.frame(height: 40).font(.system(size: 14))
       HStack(spacing: 0) {
         if after {
-          BarView(m: m).frame(width: 285, height: 347 + m.quotaHeight)
+          BarView(m: m).frame(width: 285, height: m.barHeight)
             .background(
               Color(red: 0.105, green: 0.155, blue: 0.227), in: RoundedRectangle(cornerRadius: 24)
             )
@@ -446,4 +458,51 @@ private struct Comparison: View {
       }.frame(width: 1088).foregroundStyle(.white)
     }.environment(\.colorScheme, .dark)
   }
+}
+
+// Render only synthetic data. Keep the example independent of the user's app state.
+func renderReviewExample(_ dir: String) {
+  let m = Model()
+  let titles = [
+    ("搜索页的键盘操作", "松果笔记"), ("生成封面预览", "海盐工作室"), ("同步阅读进度", "一页读书"), ("空状态插画选哪一版", "纸飞机"),
+    ("离线地图切片", "北岸地图"),
+  ]
+  m.chats = titles.enumerated().map { idx, pair in
+    Chat(
+      id: UUID().uuidString, title: pair.0, project: pair.1,
+      updated: Date().addingTimeInterval(Double(-60 * idx)), path: "")
+  }
+  m.pinned = Array(m.chats.prefix(3).map(\.id))
+  m.lockedLayout = .full
+  m.quota = Quota(hidden: ["codex", "antigravity"])
+  m.states = Dictionary(uniqueKeysWithValues: m.pinned.map { ($0, Activity.working) })
+  m.updateRuns(
+    m.chats.enumerated().map {
+      RunningEntry(chat: $0.element, waiting: $0.offset == 3, turn: "sample")
+    })
+  let example = ZStack {
+    CanvasBackground()
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .firstTextBaseline) {
+        Text("5 条在跑，3 条已在专注栏。").font(.system(size: 31, weight: .bold))
+        Spacer()
+        Text("Codex 专注栏    /    虚拟数据演示").font(.system(size: 13)).foregroundStyle(.cyan)
+      }
+      Text("清单只列出另外 2 条。勾选想跟进的会话，点「加入」就能接着看。")
+        .font(.system(size: 16)).foregroundStyle(.white.opacity(0.78)).padding(.top, 9)
+      HStack(alignment: .bottom, spacing: 28) {
+        BarView(m: m).frame(width: 285, height: m.barHeight)
+          .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 24))
+          .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.16)))
+        Image(systemName: "arrow.right").font(.system(size: 24, weight: .medium))
+          .foregroundStyle(.cyan).padding(.bottom, 10)
+        RunningReview(m: m, snapshot: m.availableRuns, close: {})
+          .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20))
+          .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.15)))
+      }.frame(maxWidth: .infinity).padding(.vertical, 26)
+      Label("移出会话不会停止任务。点错了，6 秒内可以撤销。", systemImage: "minus.circle")
+        .font(.system(size: 14)).foregroundStyle(.white.opacity(0.76))
+    }.frame(width: 780).foregroundStyle(.white)
+  }.environment(\.colorScheme, .dark)
+  render(example, NSSize(width: 900, height: 500), dir + "/running-preview.png")
 }

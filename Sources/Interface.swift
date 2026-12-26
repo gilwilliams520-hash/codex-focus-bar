@@ -8,9 +8,23 @@ final class Model: ObservableObject {
   var noteHover: (String, Bool) -> Void = { _, _ in }
   @Published var chats: [Chat] = []
   @Published var pinned: [String] = []
+  @Published var runs: [RunningEntry] = []
+  @Published var runsReady = false
+  @Published var removals: [RecentRemoval] = []
+  var reviewRunning: () -> Void = {}
+  var ignoredRuns: [String: String] = [:] {
+    didSet { if ignoredRuns != oldValue { preferences.set(ignoredRuns, forKey: "ignoredRuns") } }
+  }
   @Published var states: [String: Activity] = [:]
   @Published var lockedLayout: RailLayout?
   @Published var collapsed = false
+  var headerHeight: CGFloat {
+    switch layout {
+    case .full: return 54
+    case .compact: return 50
+    case .mini: return locked ? 74 : 48
+    }
+  }
   @Published var quota = Quota()
   @Published var quotaOpen = false
   var quotaHeight: CGFloat {
@@ -63,6 +77,7 @@ final class Model: ObservableObject {
   var pending = false
   func start() {
     restoreLayout()
+    ignoredRuns = preferences.dictionary(forKey: "ignoredRuns") as? [String: String] ?? [:]
     readNotes()
     pinned = (preferences.stringArray(forKey: "threads") ?? []).filter {
       UUID(uuidString: $0) != nil
@@ -83,18 +98,38 @@ final class Model: ObservableObject {
       return
     }
     counter += 1
-    let reload = force || counter % 5 == 0 || chats.isEmpty || firstReadFailure != nil
+    let scheduled = force || counter % 5 == 0 || chats.isEmpty || firstReadFailure != nil
     let old = chats
     let keep = pinned
     let amount = limit
-    if !reload && keep.isEmpty { return }
+    let launched = NSRunningApplication.runningApplications(
+      withBundleIdentifier: "com.openai.codex"
+    ).first?.launchDate
+    let previousIDs = Set(runs.map(\.id))
+    let priorReady = runsReady
     busy = true
     queue.async { [self] in
       do {
-        let result = try reload ? LocalStore.read(limit: amount, selected: keep) : old
+        let live = launched.flatMap { LiveTurns.ids(since: $0) }
+        let active = live ?? previousIDs
+        let reload =
+          scheduled || (live != nil && (!priorReady || !active.isSubset(of: Set(old.map(\.id)))))
+        let result =
+          try reload ? LocalStore.read(limit: amount, selected: Array(active.union(keep))) : old
         var flags: [String: Activity] = [:]
-        watcher.cache = watcher.cache.filter { keep.contains($0.key) }
-        for c in result where keep.contains(c.id) { flags[c.id] = watcher.status(c) }
+        let tracked = active.union(keep)
+        watcher.cache = watcher.cache.filter { tracked.contains($0.key) }
+        var entries = [RunningEntry]()
+        for c in result where tracked.contains(c.id) {
+          let status: Activity = watcher.status(c)
+          if active.contains(c.id) {
+            let log = watcher.cache[c.id]
+            entries.append(
+              RunningEntry(chat: c, waiting: log?.questions.pending == true, turn: log?.turn ?? ""))
+          }
+          if keep.contains(c.id) { flags[c.id] = status }
+        }
+        let snapshot = live == nil ? nil : entries
         let dates = watcher.cache.mapValues { $0.finishedAt }
         let questions = keep.filter {
           flags[$0] != nil && watcher.cache[$0]?.questions.pending == true
@@ -106,6 +141,7 @@ final class Model: ObservableObject {
             complete()
             return
           }
+          updateRuns(snapshot)
           if asking != questions { asking = questions }
           var updated = focus
           updated.sync(keep.filter { flags[$0] != nil }, flags, dates, native)
@@ -136,6 +172,7 @@ final class Model: ObservableObject {
       } catch {
         let failure = error as? ReadFailure ?? .other
         DispatchQueue.main.async { [self] in
+          self.updateRuns(nil)
           self.recordReadFailure(failure)
           complete()
         }
@@ -150,6 +187,10 @@ final class Model: ObservableObject {
     }
   }
   func set(_ ids: [String]) {
+    let removed = Set(pinned).subtracting(ids)
+    for entry in runs where removed.contains(entry.id) { ignoredRuns[entry.id] = entry.turn }
+    for id in ids where ignoredRuns[id] != nil { ignoredRuns[id] = nil }
+    removals.removeAll { ids.contains($0.chatID) }
     ids.filter { !pinned.contains($0) }.forEach(loadList)
     focus.trim(ids)
     pinned = ids
@@ -189,14 +230,42 @@ struct SmallButton: View {
     }.buttonStyle(.plain).help(tip).onHover { hover = $0 }
   }
 }
+struct RailGrip: View {
+  let mini: Bool
+  let fold: () -> Void
+  @State private var over = false
+  static let height: CGFloat = 18
+  var body: some View {
+    Capsule()
+      .fill(over ? Color(nsColor: .systemBlue) : Color.primary.opacity(0.45))
+      .frame(width: mini ? 21 : 42, height: 4)
+      .frame(maxWidth: .infinity).frame(height: Self.height)
+      .contentShape(Rectangle()).overlay(DragArea(doubleClick: fold))
+      .onHover { over = $0 }
+      .help("拖动专注栏 · 双击收起或展开列表")
+      .accessibilityLabel("拖动专注栏")
+  }
+}
 struct DragArea: NSViewRepresentable {
+  var doubleClick: (() -> Void)? = nil
   final class Handle: NSView {
-    override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+    var doubleClick: (() -> Void)?
+    override func mouseDown(with event: NSEvent) {
+      if event.clickCount == 2, let doubleClick {
+        doubleClick()
+        return
+      }
+      NSCursor.closedHand.push()
+      defer { NSCursor.pop() }
+      window?.performDrag(with: event)
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
   }
   func makeNSView(context: Context) -> NSView { Handle() }
-  func updateNSView(_ nsView: NSView, context: Context) {}
+  func updateNSView(_ nsView: NSView, context: Context) {
+    (nsView as? Handle)?.doubleClick = doubleClick
+  }
 }
 struct StatusMark: View {
   var running: Bool
@@ -286,25 +355,25 @@ struct ChatRow: View {
           }.font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
         }
         Spacer(minLength: 2)
-        if m.focus.marked(id) {
+        if over {
+          Color.clear.frame(width: 21, height: 18)
+        } else if m.focus.marked(id) {
           HStack(spacing: 3) {
             Image(systemName: "bookmark.fill")
             if !m.asking.contains(id) && m.nextID != id { Text("续看") }
           }.font(.system(size: 11, weight: .semibold)).foregroundStyle(Color(nsColor: .systemBlue))
             .fixedSize()
         }
-        if m.asking.contains(id) {
+        if !over && m.asking.contains(id) {
           Text("等你回答").font(.system(size: 11, weight: .semibold)).foregroundStyle(
             Color(nsColor: .systemBlue)
           ).fixedSize()
-        } else if m.nextID == id {
+        } else if !over && m.nextID == id {
           Text("下一条").fixedSize().font(.system(size: 11, weight: .semibold)).foregroundStyle(
             Color(nsColor: .systemBlue))
-        } else if active {
+        } else if !over && active {
           Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.secondary)
-        } else if over {
-          Image(systemName: "arrow.up.right").font(.system(size: 11)).foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 12).frame(height: 58)
         .background(
@@ -318,6 +387,8 @@ struct ChatRow: View {
           TodoBadge(count: m.remaining(id)) { m.annotate(id) }.padding(.leading, 38).padding(
             .bottom, 9)
         }
+      }.overlay(alignment: .trailing) {
+        if over { RemoveButton(m: m, id: id) }
       }.onHover {
         over = $0
         m.noteHover(id, $0)
@@ -344,7 +415,7 @@ struct ChatRow: View {
         Button("上移") { m.change(id, by: -1) }.disabled(index == 0)
         Button("下移") { m.change(id, by: 1) }.disabled(index == m.pinned.count - 1)
         Divider()
-        Button("从专注栏移出") { m.set(m.pinned.filter { $0 != id }) }
+        Button("从专注栏移出") { m.removeChat(id) }
       }
   }
 }
@@ -358,33 +429,8 @@ struct FullBar: View {
   @ObservedObject var m: Model
   var body: some View {
     VStack(spacing: 0) {
-      HStack(spacing: 3) {
-        let canShrink = m.locked && !m.pinned.isEmpty && !m.collapsed
-        if canShrink { WidthToggle(m: m) }
-        HStack(spacing: 6) {
-          if !canShrink { Image(systemName: "rectangle.leftthird.inset.filled") }
-          Text("专注").font(.system(size: 14, weight: .semibold))
-        }.fixedSize(horizontal: true, vertical: false).frame(maxHeight: .infinity).overlay(
-          DragArea()
-        ).help("拖动标题栏移动窗口")
-        Button {
-          if let c = m.nextChat { m.jump(c) }
-        } label: {
-          Text(m.count == 0 ? "无待看" : "待看 " + String(m.count))
-            .font(.system(size: 12, weight: .medium)).padding(.vertical, 4).padding(.horizontal, 7)
-            .background(.primary.opacity(0.09), in: Capsule())
-        }.buttonStyle(.plain).disabled(m.nextChat == nil).help("优先打开等你回答的会话 · 遥控器右键")
-        DragArea().frame(minWidth: 0, maxWidth: .infinity).layoutPriority(-1)
-        SmallButton(
-          icon: m.focus.resume == nil ? "arrow.uturn.backward" : "bookmark.fill",
-          tip: m.focus.resume == nil ? "与刚才的会话往返 · 遥控器左键" : "续看 · " + (m.previousChat?.title ?? ""),
-          action: m.goBack
-        ).disabled(m.previousChat == nil)
-        SmallButton(icon: "plus", tip: "选择会话", action: m.choose)
-        RailPin(m: m)
-        SmallButton(icon: m.collapsed ? "chevron.down" : "chevron.up", tip: "展开或收起", action: m.fold)
-        SmallButton(icon: "xmark", tip: "隐藏，点菜单栏图标可以找回", action: m.hide)
-      }.padding(.leading, 13).padding(.trailing, 8).frame(height: 46)
+      RailGrip(mini: false, fold: m.fold)
+      RailTools(m: m)
       if !m.collapsed {
         Divider().padding(.horizontal, 12)
         if m.pinned.isEmpty {
@@ -407,6 +453,7 @@ struct FullBar: View {
         if !m.error.isEmpty {
           Text(m.error).font(.caption).foregroundColor(.orange).lineLimit(1).padding(.bottom, 4)
         }
+        ManageRail(m: m)
         if !m.quota.hosts.isEmpty { QuotaFooter(m: m) }
       }
     }.frame(maxWidth: .infinity, maxHeight: .infinity)

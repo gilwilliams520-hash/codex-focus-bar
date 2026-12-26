@@ -124,12 +124,13 @@ extension Delegate {
       return
     }
     dismissPreview()
-    guard editor == nil, m.hasNote(id) else { return }
+    guard editor == nil, reviewPanel == nil, m.hasNote(id) else { return }
     let text = m.notes[id] ?? ""
     hoverID = id
     let job = DispatchWorkItem { [weak self] in
       guard let self, self.inCodex, self.bar.isVisible, self.hoverID == id,
-        self.editor == nil, (self.m.notes[id] ?? "") == text, !self.m.collapsed,
+        self.editor == nil, self.reviewPanel == nil, (self.m.notes[id] ?? "") == text,
+        !self.m.collapsed,
         self.bar.frame.contains(NSEvent.mouseLocation)
       else { return }
       let host = NSHostingView(rootView: NotePreview(text: text, items: self.m.lists[id] ?? []))
@@ -152,6 +153,7 @@ extension Delegate {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.33, execute: job)
   }
   func editNote(_ id: String) {
+    closeRunning()
     dismissPreview()
     if let editor {
       editor.makeKeyAndOrderFront(nil)

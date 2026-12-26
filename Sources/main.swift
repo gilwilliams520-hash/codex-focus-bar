@@ -13,6 +13,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   var item: NSStatusItem!
   var bar: BarPanel!
   var chooser: NSPanel!
+  var reviewPanel: EditingPanel?
   var editor: EditingPanel?
   var preview: BarPanel?
   var previewTask: DispatchWorkItem?
@@ -30,6 +31,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let active = inCodex
     let visible = shown && active && !m.picker
     if !visible {
+      closeRunning()
       dismissPreview()
       if editor?.isVisible == true { editor?.orderOut(nil) }
     } else if let editor, !editor.isVisible {
@@ -54,7 +56,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       return
         "ready front=\(inCodex) visible=\(bar.isVisible) pinned=\(m.pinned.count) pending=\(m.count) questions=\(m.unanswered.count) back=\(m.previousChat != nil) next=\(m.nextChat != nil) usage=\(Quota.Kind.allCases.filter{m.quota.valid($0,Date())}.count) resume=\(m.focus.resume != nil)"
     }
-    guard inCodex, !m.picker, editor == nil else { return "inactive" }
+    guard inCodex, !m.picker, editor == nil, reviewPanel == nil else { return "inactive" }
     guard !opening, ProcessInfo.processInfo.systemUptime - lastPress > 0.22 else { return "busy" }
     let target: Chat?
     switch action {
@@ -104,6 +106,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
       self?.dismissPreview()
       self?.resize()
     }
+    m.reviewRunning = { [weak self] in self?.showRunning() }
     m.choose = { [weak self] in self?.showPicker() }
     m.closePicker = { [weak self] in self?.closePicker() }
     m.hide = { [weak self] in self?.toggleBar() }
@@ -252,6 +255,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     item.menu?.items.first?.title = shown ? "隐藏专注栏" : "显示专注栏"
   }
   @objc func showPicker() {
+    closeRunning()
     dismissPreview()
     if editor != nil {
       editor?.makeKeyAndOrderFront(nil)
@@ -271,6 +275,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     chooser.makeKeyAndOrderFront(nil)
   }
   func windowShouldClose(_ sender: NSWindow) -> Bool {
+    if sender === reviewPanel {
+      closeRunning()
+      return false
+    }
     if sender === editor {
       closeNote()
       return false
@@ -290,6 +298,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
   }
   func open(_ chat: Chat, returning: Bool = false) {
+    closeRunning()
     if let editor {
       editor.makeKeyAndOrderFront(nil)
       return
